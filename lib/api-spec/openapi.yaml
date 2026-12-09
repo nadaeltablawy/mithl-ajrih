@@ -11,6 +11,187 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /auth/me:
+    get:
+      operationId: getAccount
+      responses:
+        "200":
+          description: Current account or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSession"
+  /auth/signup:
+    post:
+      operationId: signUp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignupInput" }
+      responses:
+        "201":
+          description: Signed up
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+  /auth/signin:
+    post:
+      operationId: signIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SigninInput" }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+  /auth/demo:
+    post:
+      operationId: demoSignIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemoInput" }
+      responses:
+        "200":
+          description: Signed in to demo account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+  /auth/signout:
+    post:
+      operationId: signOut
+      responses:
+        "200":
+          description: Signed out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Success" }
+  /charity/dashboard:
+    get:
+      operationId: getCharityDashboard
+      responses:
+        "200":
+          description: Organization and its needs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharityDashboard" }
+  /charity/needs:
+    post:
+      operationId: postNeed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NeedInput" }
+      responses:
+        "201":
+          description: Need posted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
+  /charity/needs/{id}/receive:
+    post:
+      operationId: confirmReceived
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Receipt confirmed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
+  /restaurants/available:
+    get:
+      operationId: listAvailableRestaurants
+      responses:
+        "200":
+          description: Restaurants with remaining capacity today
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Kitchen" }
+  /restaurant/dashboard:
+    get:
+      operationId: getRestaurantDashboard
+      responses:
+        "200":
+          description: Kitchen and today's orders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RestaurantDashboard" }
+  /restaurant/kitchen:
+    patch:
+      operationId: updateKitchen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KitchenInput" }
+      responses:
+        "200":
+          description: Kitchen updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Kitchen" }
+  /restaurant/orders/{id}/cook:
+    post:
+      operationId: startCooking
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Cooking started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
+  /restaurant/orders/{id}/deliver:
+    post:
+      operationId: markDelivered
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeliveryInput" }
+      responses:
+        "200":
+          description: Delivered with proof photo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
+  /storage/uploads/request-url:
+    post:
+      operationId: requestUploadUrl
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UploadInput" }
+      responses:
+        "200":
+          description: Upload photo directly with PUT to uploadURL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UploadTicket" }
+  /track/{token}:
+    get:
+      operationId: trackIftar
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Public timeline without donor or organization contact information
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
   /needs:
     get:
       operationId: listNeeds
@@ -97,6 +278,14 @@ components:
         deliveryPlace: { type: string }
         deliveryTime: { type: string }
         status: { type: string, enum: [open, fully funded, cooking, delivered] }
+        verified: { type: boolean }
+        note: { type: string }
+        photoUrl: { type: [string, "null"] }
+        trackingToken: { type: string }
+        fundedAt: { type: [string, "null"] }
+        cookingAt: { type: [string, "null"] }
+        deliveredAt: { type: [string, "null"] }
+        receivedAt: { type: [string, "null"] }
     Summary:
       type: object
       required: [mealsFunded, donorsCount, fullyFundedNeeds, date]
@@ -126,6 +315,118 @@ components:
         createdAt: { type: string }
         charityName: { type: string }
         restaurantName: { type: string }
+        trackingToken: { type: string }
+    Account:
+      type: object
+      required: [id, role, organizationName, contactPerson, email, neighborhood, verified]
+      properties:
+        id: { type: integer }
+        role: { type: string, enum: [charity, restaurant] }
+        organizationName: { type: string }
+        contactPerson: { type: string }
+        email: { type: string }
+        phone: { type: [string, "null"] }
+        neighborhood: { type: string }
+        verified: { type: boolean }
+    AccountSession:
+      type: object
+      required: [account]
+      properties:
+        account:
+          oneOf:
+            - { $ref: "#/components/schemas/Account" }
+            - { type: "null" }
+    SignupInput:
+      type: object
+      required: [role, organizationName, contactPerson, email, password, neighborhood]
+      properties:
+        role: { type: string, enum: [charity, restaurant] }
+        organizationName: { type: string, minLength: 2, maxLength: 120 }
+        contactPerson: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+        phone: { type: string, maxLength: 30 }
+        neighborhood: { type: string, minLength: 2, maxLength: 100 }
+    SigninInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    DemoInput:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [charity, restaurant] }
+    Success:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    KitchenInput:
+      type: object
+      required: [mealDescription, pricePerMeal, dailyCapacity]
+      properties:
+        mealDescription: { type: string, minLength: 3, maxLength: 500 }
+        pricePerMeal: { type: integer, minimum: 1, maximum: 100000 }
+        dailyCapacity: { type: integer, minimum: 1, maximum: 10000 }
+    Kitchen:
+      type: object
+      required: [id, name, neighborhood, mealDescription, pricePerMeal, dailyCapacity, booked, remainingCapacity]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        neighborhood: { type: string }
+        mealDescription: { type: string }
+        pricePerMeal: { type: integer }
+        dailyCapacity: { type: integer }
+        booked: { type: integer }
+        remainingCapacity: { type: integer }
+    NeedInput:
+      type: object
+      required: [restaurantId, meals, deliveryPlace, deliveryTime, note]
+      properties:
+        restaurantId: { type: integer, minimum: 1 }
+        meals: { type: integer, minimum: 1, maximum: 10000 }
+        deliveryPlace: { type: string, minLength: 3, maxLength: 200 }
+        deliveryTime: { type: string, pattern: "^(0[0-9]|1[0-6]):[0-5][0-9]$" }
+        note: { type: string, maxLength: 500 }
+    CharityDashboard:
+      type: object
+      required: [account, needs]
+      properties:
+        account: { $ref: "#/components/schemas/Account" }
+        needs:
+          type: array
+          items: { $ref: "#/components/schemas/IftarNeed" }
+    RestaurantDashboard:
+      type: object
+      required: [account, kitchen, orders]
+      properties:
+        account: { $ref: "#/components/schemas/Account" }
+        kitchen: { $ref: "#/components/schemas/Kitchen" }
+        orders:
+          type: array
+          items: { $ref: "#/components/schemas/IftarNeed" }
+    DeliveryInput:
+      type: object
+      required: [objectPath]
+      properties:
+        objectPath: { type: string, minLength: 10, maxLength: 200 }
+    UploadInput:
+      type: object
+      required: [needId, name, size, contentType]
+      properties:
+        needId: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        size: { type: integer, minimum: 1, maximum: 5242880 }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+    UploadTicket:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL: { type: string }
+        objectPath: { type: string }
     HealthStatus:
       type: object
       properties:

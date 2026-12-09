@@ -11,6 +11,9 @@ import ThankYou from '@/pages/thank-you';
 import CharityPage from '@/pages/charity';
 import RestaurantPage from '@/pages/restaurant';
 import AboutPage from '@/pages/about';
+import SignIn from '@/pages/sign-in';
+import SignUp from '@/pages/sign-up';
+import Track from '@/pages/track';
 import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 
 const queryClient = new QueryClient();
@@ -26,6 +29,9 @@ function Router() {
           <Route path="/charity" component={CharityPage} />
           <Route path="/restaurant" component={RestaurantPage} />
           <Route path="/about" component={AboutPage} />
+          <Route path="/sign-in" component={SignIn} />
+          <Route path="/sign-up" component={SignUp} />
+          <Route path="/track/:token" component={Track} />
           <Route component={NotFound} />
         </Switch>
       </RoutedErrorBoundary>

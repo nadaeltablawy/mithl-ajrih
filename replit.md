@@ -23,10 +23,10 @@ A mobile-first Ramadan giving demo: donors fund today's iftar meals for fictiona
 
 ## Where things live
 
-- `artifacts/mithl-ajrih/` — React + Tailwind donor app
-- `artifacts/api-server/src/routes/giving.ts` — needs, daily totals, and demo donation API
-- `artifacts/api-server/src/lib/seed.ts` — idempotent daily fictional sample data
-- `lib/db/src/schema/` — charities, restaurants, iftar needs, and donations
+- `artifacts/mithl-ajrih/` — React + Tailwind app (donor giving, organization sign-in/sign-up, charity & restaurant dashboards, public iftar tracking)
+- `artifacts/api-server/src/routes/` — `auth.ts` (sessions & demo accounts), `giving.ts` (needs, totals, demo donations, tracking), `charity.ts` (posting needs, confirm received), `restaurant.ts` (kitchen settings, cooking/delivered), `storage.ts` (App Storage presigned uploads & photo serving)
+- `artifacts/api-server/src/lib/seed.ts` — idempotent daily fictional sample data and demo accounts
+- `lib/db/src/schema/` — charities, restaurants, iftar_needs, donations, accounts, sessions, delivery_uploads
 - `lib/api-spec/openapi.yaml` — source of truth for API contracts
 
 ## Architecture decisions

@@ -23,4 +23,17 @@ export interface IftarNeed {
   deliveryPlace: string;
   deliveryTime: string;
   status: IftarNeedStatus;
+  verified?: boolean;
+  note?: string;
+  /** @nullable */
+  photoUrl?: string | null;
+  trackingToken?: string;
+  /** @nullable */
+  fundedAt?: string | null;
+  /** @nullable */
+  cookingAt?: string | null;
+  /** @nullable */
+  deliveredAt?: string | null;
+  /** @nullable */
+  receivedAt?: string | null;
 }

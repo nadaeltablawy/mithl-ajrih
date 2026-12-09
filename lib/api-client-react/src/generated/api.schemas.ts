@@ -35,6 +35,19 @@ export interface IftarNeed {
   deliveryPlace: string;
   deliveryTime: string;
   status: IftarNeedStatus;
+  verified?: boolean;
+  note?: string;
+  /** @nullable */
+  photoUrl?: string | null;
+  trackingToken?: string;
+  /** @nullable */
+  fundedAt?: string | null;
+  /** @nullable */
+  cookingAt?: string | null;
+  /** @nullable */
+  deliveredAt?: string | null;
+  /** @nullable */
+  receivedAt?: string | null;
 }
 
 export interface Summary {
@@ -71,6 +84,190 @@ export interface DonationReceipt {
   createdAt: string;
   charityName: string;
   restaurantName: string;
+  trackingToken?: string;
+}
+
+export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
+
+
+export const AccountRole = {
+  charity: 'charity',
+  restaurant: 'restaurant',
+} as const;
+
+export interface Account {
+  id: number;
+  role: AccountRole;
+  organizationName: string;
+  contactPerson: string;
+  email: string;
+  /** @nullable */
+  phone?: string | null;
+  neighborhood: string;
+  verified: boolean;
+}
+
+export interface AccountSession {
+  account: Account | null;
+}
+
+export type SignupInputRole = typeof SignupInputRole[keyof typeof SignupInputRole];
+
+
+export const SignupInputRole = {
+  charity: 'charity',
+  restaurant: 'restaurant',
+} as const;
+
+export interface SignupInput {
+  role: SignupInputRole;
+  /**
+     * @minLength 2
+     * @maxLength 120
+     */
+  organizationName: string;
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  contactPerson: string;
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 10
+     * @maxLength 128
+     */
+  password: string;
+  /** @maxLength 30 */
+  phone?: string;
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  neighborhood: string;
+}
+
+export interface SigninInput {
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  password: string;
+}
+
+export type DemoInputRole = typeof DemoInputRole[keyof typeof DemoInputRole];
+
+
+export const DemoInputRole = {
+  charity: 'charity',
+  restaurant: 'restaurant',
+} as const;
+
+export interface DemoInput {
+  role: DemoInputRole;
+}
+
+export interface Success {
+  ok: boolean;
+}
+
+export interface KitchenInput {
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  mealDescription: string;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  pricePerMeal: number;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  dailyCapacity: number;
+}
+
+export interface Kitchen {
+  id: number;
+  name: string;
+  neighborhood: string;
+  mealDescription: string;
+  pricePerMeal: number;
+  dailyCapacity: number;
+  booked: number;
+  remainingCapacity: number;
+}
+
+export interface NeedInput {
+  /** @minimum 1 */
+  restaurantId: number;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  meals: number;
+  /**
+     * @minLength 3
+     * @maxLength 200
+     */
+  deliveryPlace: string;
+  /** @pattern ^(0[0-9]|1[0-6]):[0-5][0-9]$ */
+  deliveryTime: string;
+  /** @maxLength 500 */
+  note: string;
+}
+
+export interface CharityDashboard {
+  account: Account;
+  needs: IftarNeed[];
+}
+
+export interface RestaurantDashboard {
+  account: Account;
+  kitchen: Kitchen;
+  orders: IftarNeed[];
+}
+
+export interface DeliveryInput {
+  /**
+     * @minLength 10
+     * @maxLength 200
+     */
+  objectPath: string;
+}
+
+export type UploadInputContentType = typeof UploadInputContentType[keyof typeof UploadInputContentType];
+
+
+export const UploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface UploadInput {
+  /** @minimum 1 */
+  needId: number;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 5242880
+     */
+  size: number;
+  contentType: UploadInputContentType;
+}
+
+export interface UploadTicket {
+  uploadURL: string;
+  objectPath: string;
 }
 
 export interface HealthStatus {

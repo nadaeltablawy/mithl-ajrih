@@ -42,7 +42,7 @@ export default function AboutPage() {
         </div>
         <div className="rounded-3xl border border-dashed border-[#C9A227]/60 bg-[#C9A227]/8 p-6 flex gap-4 items-start">
           <Crescent className="h-8 w-8 shrink-0" strokeless />
-          <p className="text-[15px] font-medium" data-testid="text-fiction-note">All charities and restaurants in this demo are fictional.</p>
+          <p className="text-[15px] font-medium" data-testid="text-fiction-note">Sample charities and restaurants are fictional. Real organizations can sign up.</p>
         </div>
         <Link href="/" data-testid="link-about-give" className="inline-flex items-center gap-2 rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D] transition-transform hover:-translate-y-0.5">See today's iftar needs <ArrowRight className="h-4 w-4" /></Link>
       </section>

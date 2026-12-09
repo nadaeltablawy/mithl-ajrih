@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Share2 } from "lucide-react";
+import { Share2, ArrowRight } from "lucide-react";
 import { Crescent, Star } from "@/components/crescent";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { appUrl, copyText, egp, loadReceipt } from "@/lib/app";
@@ -53,6 +53,11 @@ export default function ThankYou() {
         <div className="mt-6 rounded-[26px] border border-[#C9A227]/25 bg-[#F3ECDD] p-6">
           <p className="text-xs uppercase tracking-[0.24em] font-semibold text-[#8A6C0E]">What happens next</p>
           <p className="mt-3 leading-relaxed" data-testid="text-next-steps">{receipt.restaurantName} will cook your meals. {receipt.charityName} will serve them before Maghrib.</p>
+          {receipt.trackingToken ? (
+            <Link href={"/track/" + receipt.trackingToken} data-testid="link-track-iftar" className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#8A6C0E] underline-offset-4 hover:underline">Track this iftar <ArrowRight className="h-4 w-4" /></Link>
+          ) : (
+            <p className="mt-4 text-sm text-muted-foreground" data-testid="text-track-unavailable">Live tracking isn't available for this gift, but the meals are on their way.</p>
+          )}
         </div>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2">

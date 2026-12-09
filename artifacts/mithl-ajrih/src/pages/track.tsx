@@ -1,0 +1,70 @@
+import { Link, useParams } from "wouter";
+import { Check, MapPin, Clock, ChefHat } from "lucide-react";
+import { useTrackIftar, getTrackIftarQueryKey } from "@workspace/api-client-react";
+import { NightPanel, ErrorNote, Skel, VerifiedBadge } from "@/components/portal";
+import { errorStatus } from "@/lib/app";
+import { usePageMeta } from "@/hooks/use-page-meta";
+
+const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString("en-EG", { hour: "numeric", minute: "2-digit" }) : null;
+
+export default function Track() {
+  usePageMeta("Track this iftar", "Follow an iftar from funding to the charity's table.");
+  const { token = "" } = useParams<{ token: string }>();
+  const q = useTrackIftar(token, { query: { queryKey: getTrackIftarQueryKey(token), enabled: !!token, refetchInterval: 20000, retry: (n, e) => errorStatus(e) !== 404 && n < 2 } });
+
+  if (q.isLoading) return <div className="mx-auto max-w-xl px-5 py-12 space-y-4" data-testid="status-loading"><Skel className="h-32" /><Skel className="h-72" /></div>;
+  if (q.isError || !q.data) {
+    if (errorStatus(q.error) === 404 || !q.isError) return (
+      <NightPanel eyebrow="Track this iftar" title="We couldn't find this iftar">
+        <p>The tracking link may be incomplete. Your gift is still safe with the charity.</p>
+        <Link href="/" data-testid="link-track-home" className="mt-8 inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
+      </NightPanel>
+    );
+    return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message="We couldn't load this iftar right now." onRetry={() => q.refetch()} /></div>;
+  }
+  const n = q.data;
+  const funded = n.mealsFunded >= n.mealsTarget;
+  const steps = [
+    { key: "funded", title: funded ? "Funded" : "Awaiting funding", done: funded, at: n.fundedAt, body: funded ? "Every meal is paid for by donors." : `${n.mealsFunded} of ${n.mealsTarget} meals funded so far.` },
+    { key: "cooking", title: "Cooking", done: !!n.cookingAt || n.status === "cooking" || n.status === "delivered", at: n.cookingAt, body: n.restaurantName + " is preparing the meals." },
+    { key: "delivered", title: "Delivered", done: !!n.deliveredAt || n.status === "delivered", at: n.deliveredAt, body: "Meals handed over at " + n.deliveryPlace + "." },
+    { key: "received", title: "Received by charity", done: !!n.receivedAt, at: n.receivedAt, body: n.charityName + " confirmed the meals arrived." },
+  ];
+  const current = steps.findIndex((s) => !s.done);
+
+  return (
+    <div>
+      <section className="night-sky text-[#FAF6EE]">
+        <div className="mx-auto max-w-xl px-5 py-12 rise">
+          <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Track this iftar</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight" data-testid="text-track-charity">{n.charityName}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#FAF6EE]/70"><span>{n.neighborhood}</span>{n.verified && <VerifiedBadge verified small />}</div>
+          <div className="mt-5 grid gap-1.5 text-sm text-[#FAF6EE]/80">
+            <span className="flex gap-2"><ChefHat className="h-4 w-4 text-[#C9A227]" />{n.restaurantName} · {n.mealsTarget} meals</span>
+            <span className="flex gap-2"><MapPin className="h-4 w-4 text-[#C9A227]" />{n.deliveryPlace}</span>
+            <span className="flex gap-2"><Clock className="h-4 w-4 text-[#C9A227]" />{n.deliveryTime}</span>
+          </div>
+        </div>
+      </section>
+      <section className="mx-auto max-w-xl px-5 py-10">
+        <ol className="relative">
+          {steps.map((s, i) => (
+            <li key={s.key} className="rise relative flex gap-4 pb-8 last:pb-0" style={{ animationDelay: i * 110 + "ms" }} data-testid={"step-" + s.key}>
+              {i < steps.length - 1 && <span className={"absolute left-[15px] top-8 bottom-0 w-px " + (s.done ? "bg-[#C9A227]" : "bg-[#C9A227]/25")} />}
+              <span className={"relative z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full border " + (s.done ? "bg-[#C9A227] border-[#C9A227] text-[#0F1B2D]" : i === current ? "border-[#C9A227] bg-[#FBF5E4]" : "border-[#C9A227]/30 bg-card")}>
+                {s.done ? <Check className="h-4 w-4" /> : i === current ? <span className="h-2 w-2 rounded-full bg-[#C9A227] twinkle" /> : null}
+              </span>
+              <div className="flex-1 pt-1">
+                <div className="flex items-baseline justify-between gap-3"><h2 className={"font-semibold " + (s.done || i === current ? "" : "text-muted-foreground")}>{s.title}</h2>{fmt(s.at) && <span className="text-xs tabular-nums text-muted-foreground">{fmt(s.at)}</span>}</div>
+                <p className="mt-1 text-sm text-muted-foreground">{s.body}</p>
+                {s.key === "delivered" && n.photoUrl && <img src={n.photoUrl} alt={"Delivery of iftar meals to " + n.charityName} data-testid="img-delivery" className="mt-3 w-full rounded-2xl border border-[#C9A227]/30 object-cover max-h-80" loading="lazy" />}
+              </div>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-8 text-center text-xs text-muted-foreground">Updates every 20 seconds.</p>
+        <div className="mt-6 text-center"><Link href="/" data-testid="link-track-give" className="inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">Give another iftar</Link></div>
+      </section>
+    </div>
+  );
+}

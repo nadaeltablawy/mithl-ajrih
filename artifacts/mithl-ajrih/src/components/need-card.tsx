@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { MapPin, Clock, ChefHat, Check } from "lucide-react";
 import type { IftarNeed } from "@workspace/api-client-react";
 import { egp } from "@/lib/app";
+import { VerifiedBadge } from "./portal";
 
 const statusLabel: Record<string, string> = { open: "Open", "fully funded": "Fully funded", cooking: "Cooking", delivered: "Delivered" };
 
@@ -21,7 +22,7 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
               <span className="shrink-0 rounded-full bg-[#0F1B2D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#C9A227]">{statusLabel[need.status]}</span>
             )}
           </div>
-          <p className="text-sm text-muted-foreground">{need.neighborhood}</p>
+          <div className="flex flex-wrap items-center gap-2"><p className="text-sm text-muted-foreground">{need.neighborhood}</p>{need.verified && <VerifiedBadge verified small testId={"badge-verified-" + need.id} />}</div>
         </div>
       </div>
       <dl className="mt-5 grid gap-2.5 text-sm">
