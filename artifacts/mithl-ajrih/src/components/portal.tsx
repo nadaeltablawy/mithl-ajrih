@@ -19,11 +19,11 @@ export function VerifiedBadge({ verified, small = false, testId }: { verified?: 
   );
 }
 
-const inputCls = "w-full rounded-2xl border border-[#C9A227]/30 bg-[#FFFDF8] px-4 py-3 text-[15px] outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-[#C9A227] focus:ring-2 focus:ring-[#C9A227]/25 disabled:opacity-60";
+const inputCls = "min-w-0 w-full rounded-2xl border border-[#C9A227]/30 bg-[#FFFDF8] px-4 py-3 text-[15px] outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-[#C9A227] focus:ring-2 focus:ring-[#C9A227]/25 disabled:opacity-60";
 
 export function Field({ label, hint, error, children }: { label: string; hint?: ReactNode; error?: string; children: ReactNode }) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="text-sm font-medium">{label}</span>
       <div className="mt-1.5">{children}</div>
       {error ? <span className="mt-1.5 block text-xs text-destructive">{error}</span> : hint ? <span className="mt-1.5 block text-xs text-muted-foreground">{hint}</span> : null}
@@ -115,7 +115,7 @@ export function RoleGate({ role, children }: { role: AccountRole; children: Reac
           <button type="button" onClick={handleSignOut} disabled={signingOut} data-testid="button-wrong-role-signout" className={goldLink + " disabled:opacity-50"}>
             {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />} Sign out
           </button>
-          <Link href={dashboardFor(s.account)} data-testid="link-own-dashboard" className={ghostLink}>Go to my dashboard <ArrowRight className="h-4 w-4" /></Link>
+          <Link href={dashboardFor(s.account)} data-testid="link-own-dashboard" className={ghostLink}>Go to my {s.account.role} dashboard <ArrowRight className="h-4 w-4" /></Link>
         </div>
       </NightPanel>
     );

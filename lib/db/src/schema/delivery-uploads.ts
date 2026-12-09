@@ -4,7 +4,8 @@ import { accountsTable } from "./accounts";
 
 export const deliveryUploadsTable = pgTable("delivery_uploads", {
   objectPath: text("object_path").primaryKey(),
-  needId: integer("need_id").notNull().references(() => iftarNeedsTable.id, { onDelete: "cascade" }),
+  purpose: text("purpose").notNull().default("delivery"),
+  needId: integer("need_id").references(() => iftarNeedsTable.id, { onDelete: "cascade" }),
   accountId: integer("account_id").notNull().references(() => accountsTable.id, { onDelete: "cascade" }),
   contentType: text("content_type").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

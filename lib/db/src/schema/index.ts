@@ -19,6 +19,7 @@
 
 export * from "./charities";
 export * from "./restaurants";
+export * from "./meal-options";
 export * from "./iftar-needs";
 export * from "./donations";
 export * from "./accounts";

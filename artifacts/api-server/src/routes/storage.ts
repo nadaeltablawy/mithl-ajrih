@@ -18,33 +18,39 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
     res.status(400).json({ error: "Choose a JPG, PNG, or WebP photo up to 5 MB." });
     return;
   }
-  const { needId, contentType } = parsed.data;
+  const { purpose, needId, contentType } = parsed.data;
 
-  const orderRes = await pool.query(
-    `SELECT id, restaurant_id, status FROM iftar_needs WHERE id = $1`,
-    [needId],
-  );
-  if (!orderRes.rowCount) {
-    res.status(404).json({ error: "Order not found." });
-    return;
-  }
-  const order = orderRes.rows[0];
-  if (order.restaurant_id !== account.restaurantId) {
-    res.status(403).json({ error: "You can only upload delivery photos for your own orders." });
-    return;
-  }
-  if (order.status !== "cooking") {
-    res.status(409).json({ error: "Start cooking this order before uploading a delivery photo." });
-    return;
+  if (purpose === "delivery") {
+    if (!needId) {
+      res.status(400).json({ error: "Order ID is required for a delivery photo." });
+      return;
+    }
+    const orderRes = await pool.query(
+      `SELECT id, restaurant_id, status FROM iftar_needs WHERE id = $1`,
+      [needId],
+    );
+    if (!orderRes.rowCount) {
+      res.status(404).json({ error: "Order not found." });
+      return;
+    }
+    const order = orderRes.rows[0];
+    if (order.restaurant_id !== account.restaurantId) {
+      res.status(403).json({ error: "You can only upload delivery photos for your own orders." });
+      return;
+    }
+    if (order.status !== "cooking") {
+      res.status(409).json({ error: "Start cooking this order before uploading a delivery photo." });
+      return;
+    }
   }
 
   const uploadURL = await objectStorageService.getObjectEntityUploadURL();
   const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
 
   await pool.query(
-    `INSERT INTO delivery_uploads (object_path, need_id, account_id, content_type)
-     VALUES ($1, $2, $3, $4)`,
-    [objectPath, needId, account.id, contentType],
+    `INSERT INTO delivery_uploads (object_path, purpose, need_id, account_id, content_type)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [objectPath, purpose, purpose === "delivery" ? needId ?? null : null, account.id, contentType],
   );
 
   res.json(RequestUploadUrlResponse.parse({ uploadURL, objectPath }));

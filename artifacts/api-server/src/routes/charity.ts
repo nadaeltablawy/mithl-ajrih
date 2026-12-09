@@ -5,11 +5,20 @@ import {
   ListAvailableRestaurantsResponse,
   PostNeedBody,
   PostNeedResponse,
+  CancelNeedParams,
+  CancelNeedResponse,
   ConfirmReceivedParams,
   ConfirmReceivedResponse,
 } from "@workspace/api-zod";
 import { requireRole, toPublicAccount } from "../lib/auth";
-import { fetchCharityNeeds, fetchNeedById, formatDeliveryTime } from "../lib/needs";
+import {
+  ACTIVE_CAPACITY_STATUSES,
+  fetchAvailableKitchens,
+  fetchCharityNeeds,
+  fetchNeedById,
+  formatDeliveryTime,
+  syncExpiredCutoffs,
+} from "../lib/needs";
 import { cairoDate, seedToday } from "../lib/seed";
 
 const router: IRouter = Router();
@@ -17,22 +26,8 @@ const router: IRouter = Router();
 router.get("/restaurants/available", async (_req, res): Promise<void> => {
   await seedToday();
   const date = cairoDate();
-  const result = await pool.query(
-    `SELECT r.id, r.name, r.neighborhood, r.meal_description AS "mealDescription",
-        r.price_per_meal AS "pricePerMeal", r.daily_capacity AS "dailyCapacity",
-        COALESCE(SUM(n.meals_target), 0)::int AS booked
-      FROM restaurants r
-      LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $1
-      WHERE LENGTH(TRIM(r.meal_description)) > 0
-      GROUP BY r.id
-      HAVING r.daily_capacity - COALESCE(SUM(n.meals_target), 0) > 0
-      ORDER BY r.name`,
-    [date],
-  );
-  const kitchens = result.rows.map((r) => ({
-    ...r,
-    remainingCapacity: Math.max(0, Number(r.dailyCapacity) - Number(r.booked)),
-  }));
+  await syncExpiredCutoffs(date);
+  const kitchens = await fetchAvailableKitchens(date);
   res.json(ListAvailableRestaurantsResponse.parse(kitchens));
 });
 
@@ -40,6 +35,7 @@ router.get("/charity/dashboard", async (req, res): Promise<void> => {
   await seedToday();
   const account = await requireRole(req, res, "charity");
   if (!account || !account.charityId) return;
+  await syncExpiredCutoffs(cairoDate());
   const needs = await fetchCharityNeeds(account.charityId);
   res.json(GetCharityDashboardResponse.parse({
     account: toPublicAccount(account),
@@ -54,17 +50,18 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
 
   const parsed = PostNeedBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Please check the restaurant, meal count, delivery place, and time before Maghrib." });
+    res.status(400).json({ error: "Please choose a restaurant, meal option, meal count, delivery place, and delivery time." });
     return;
   }
   const input = parsed.data;
   const date = cairoDate();
+  await syncExpiredCutoffs(date);
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const rRes = await client.query(
-      `SELECT id, meal_description, price_per_meal, daily_capacity
-       FROM restaurants WHERE id = $1 FOR UPDATE`,
+      `SELECT id, daily_capacity FROM restaurants WHERE id = $1 FOR UPDATE`,
       [input.restaurantId],
     );
     if (!rRes.rowCount) {
@@ -73,15 +70,25 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
       return;
     }
     const restaurant = rRes.rows[0];
-    if (!String(restaurant.meal_description || "").trim()) {
+
+    const optRes = await client.query(
+      `SELECT id, name, description, price_per_meal
+       FROM meal_options
+       WHERE id = $1 AND restaurant_id = $2 AND active = true`,
+      [input.mealOptionId, input.restaurantId],
+    );
+    if (!optRes.rowCount) {
       await client.query("ROLLBACK");
-      res.status(409).json({ error: "This restaurant has not finished setting up its kitchen menu yet." });
+      res.status(400).json({ error: "Please choose an active meal option from this restaurant." });
       return;
     }
+    const option = optRes.rows[0];
+
     const bookedRes = await client.query(
-      `SELECT COALESCE(SUM(meals_target), 0)::int AS booked
-       FROM iftar_needs WHERE restaurant_id = $1 AND date = $2`,
-      [input.restaurantId, date],
+      `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
+       FROM iftar_needs
+       WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
+      [input.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
     );
     const booked = Number(bookedRes.rows[0].booked);
     const remaining = Number(restaurant.daily_capacity) - booked;
@@ -96,16 +103,24 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
     }
 
     const inserted = await client.query(
-      `INSERT INTO iftar_needs (charity_id, restaurant_id, date, meals_target, meals_funded, price_per_meal, delivery_place, delivery_time, note, status)
-       VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, 'open') RETURNING id`,
+      `INSERT INTO iftar_needs (
+         charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
+         date, meals_target, meals_funded, price_per_meal,
+         delivery_place, delivery_time, delivery_time_hhmm, note, status
+       )
+       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,'awaiting restaurant') RETURNING id`,
       [
         account.charityId,
         input.restaurantId,
+        option.id,
+        option.name,
+        option.description,
         date,
         input.meals,
-        restaurant.price_per_meal,
+        option.price_per_meal,
         input.deliveryPlace.trim(),
         formatDeliveryTime(input.deliveryTime),
+        input.deliveryTime,
         input.note.trim(),
       ],
     );
@@ -113,6 +128,55 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
 
     const created = await fetchNeedById(inserted.rows[0].id);
     res.status(201).json(PostNeedResponse.parse(created));
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+});
+
+router.post("/charity/needs/:id/cancel", async (req, res): Promise<void> => {
+  const account = await requireRole(req, res, "charity");
+  if (!account || !account.charityId) return;
+
+  const params = CancelNeedParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid need ID." });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const needRes = await client.query(
+      `SELECT id, charity_id, status, meals_funded FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      [params.data.id],
+    );
+    if (!needRes.rowCount) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Iftar need not found." });
+      return;
+    }
+    const need = needRes.rows[0];
+    if (need.charity_id !== account.charityId) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "You can only cancel your own charity's needs." });
+      return;
+    }
+    const canCancel =
+      need.status === "awaiting restaurant" ||
+      (need.status === "open" && Number(need.meals_funded) === 0);
+    if (!canCancel) {
+      await client.query("ROLLBACK");
+      res.status(409).json({ error: "You can only cancel a need while awaiting restaurant approval or open with zero donations." });
+      return;
+    }
+    await client.query(`UPDATE iftar_needs SET status = 'cancelled' WHERE id = $1`, [need.id]);
+    await client.query("COMMIT");
+
+    const updated = await fetchNeedById(need.id);
+    res.json(CancelNeedResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

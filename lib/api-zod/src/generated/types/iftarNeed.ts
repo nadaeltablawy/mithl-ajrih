@@ -13,27 +13,41 @@ export interface IftarNeed {
   neighborhood: string;
   description: string;
   logoInitial: string;
+  verified: boolean;
   restaurantName: string;
+  /** @nullable */
+  mealOptionId: number | null;
+  mealName: string;
   mealDescription: string;
   pricePerMeal: number;
   dailyCapacity: number;
   date: string;
   mealsTarget: number;
   mealsFunded: number;
+  /** @nullable */
+  mealsToCook: number | null;
   deliveryPlace: string;
   deliveryTime: string;
+  deliveryTimeHhmm: string;
+  fundingClosesAt: string;
+  fundingClosed: boolean;
+  note: string;
   status: IftarNeedStatus;
-  verified?: boolean;
-  note?: string;
   /** @nullable */
-  photoUrl?: string | null;
-  trackingToken?: string;
+  declineReason: string | null;
   /** @nullable */
-  fundedAt?: string | null;
+  photoUrl: string | null;
+  trackingToken: string;
   /** @nullable */
-  cookingAt?: string | null;
+  acceptedAt: string | null;
   /** @nullable */
-  deliveredAt?: string | null;
+  fundedAt: string | null;
   /** @nullable */
-  receivedAt?: string | null;
+  fundingClosedAt: string | null;
+  /** @nullable */
+  cookingAt: string | null;
+  /** @nullable */
+  deliveredAt: string | null;
+  /** @nullable */
+  receivedAt: string | null;
 }

@@ -9,14 +9,53 @@ export interface ApiError {
   error: string;
 }
 
+export interface MealOption {
+  id: number;
+  name: string;
+  description: string;
+  pricePerMeal: number;
+  /** @nullable */
+  photoUrl: string | null;
+}
+
+export interface MealOptionInput {
+  /** @minimum 1 */
+  id?: number;
+  /**
+     * @minLength 2
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minLength 3
+     * @maxLength 300
+     */
+  description: string;
+  /**
+     * @minimum 1
+     * @maximum 100000
+     */
+  pricePerMeal: number;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  photoObjectPath?: string | null;
+}
+
 export type IftarNeedStatus = typeof IftarNeedStatus[keyof typeof IftarNeedStatus];
 
 
 export const IftarNeedStatus = {
+  awaiting_restaurant: 'awaiting restaurant',
   open: 'open',
   fully_funded: 'fully funded',
+  ready_to_cook: 'ready to cook',
   cooking: 'cooking',
   delivered: 'delivered',
+  declined: 'declined',
+  cancelled: 'cancelled',
+  not_funded: 'not funded',
 } as const;
 
 export interface IftarNeed {
@@ -25,29 +64,43 @@ export interface IftarNeed {
   neighborhood: string;
   description: string;
   logoInitial: string;
+  verified: boolean;
   restaurantName: string;
+  /** @nullable */
+  mealOptionId: number | null;
+  mealName: string;
   mealDescription: string;
   pricePerMeal: number;
   dailyCapacity: number;
   date: string;
   mealsTarget: number;
   mealsFunded: number;
+  /** @nullable */
+  mealsToCook: number | null;
   deliveryPlace: string;
   deliveryTime: string;
+  deliveryTimeHhmm: string;
+  fundingClosesAt: string;
+  fundingClosed: boolean;
+  note: string;
   status: IftarNeedStatus;
-  verified?: boolean;
-  note?: string;
   /** @nullable */
-  photoUrl?: string | null;
-  trackingToken?: string;
+  declineReason: string | null;
   /** @nullable */
-  fundedAt?: string | null;
+  photoUrl: string | null;
+  trackingToken: string;
   /** @nullable */
-  cookingAt?: string | null;
+  acceptedAt: string | null;
   /** @nullable */
-  deliveredAt?: string | null;
+  fundedAt: string | null;
   /** @nullable */
-  receivedAt?: string | null;
+  fundingClosedAt: string | null;
+  /** @nullable */
+  cookingAt: string | null;
+  /** @nullable */
+  deliveredAt: string | null;
+  /** @nullable */
+  receivedAt: string | null;
 }
 
 export interface Summary {
@@ -84,7 +137,7 @@ export interface DonationReceipt {
   createdAt: string;
   charityName: string;
   restaurantName: string;
-  trackingToken?: string;
+  trackingToken: string;
 }
 
 export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
@@ -175,36 +228,34 @@ export interface Success {
 
 export interface KitchenInput {
   /**
-     * @minLength 3
-     * @maxLength 500
-     */
-  mealDescription: string;
-  /**
-     * @minimum 1
-     * @maximum 100000
-     */
-  pricePerMeal: number;
-  /**
      * @minimum 1
      * @maximum 10000
      */
   dailyCapacity: number;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  meals: MealOptionInput[];
 }
 
 export interface Kitchen {
   id: number;
   name: string;
   neighborhood: string;
-  mealDescription: string;
-  pricePerMeal: number;
   dailyCapacity: number;
   booked: number;
   remainingCapacity: number;
+  /** @nullable */
+  minPrice: number | null;
+  meals: MealOption[];
 }
 
 export interface NeedInput {
   /** @minimum 1 */
   restaurantId: number;
+  /** @minimum 1 */
+  mealOptionId: number;
   /**
      * @minimum 1
      * @maximum 10000
@@ -215,10 +266,15 @@ export interface NeedInput {
      * @maxLength 200
      */
   deliveryPlace: string;
-  /** @pattern ^(0[0-9]|1[0-6]):[0-5][0-9]$ */
+  /** @pattern ^(0[2-9]|1[0-9]|2[0-3]):[0-5][0-9]$ */
   deliveryTime: string;
   /** @maxLength 500 */
   note: string;
+}
+
+export interface DeclineInput {
+  /** @maxLength 300 */
+  reason?: string;
 }
 
 export interface CharityDashboard {
@@ -240,6 +296,14 @@ export interface DeliveryInput {
   objectPath: string;
 }
 
+export type UploadInputPurpose = typeof UploadInputPurpose[keyof typeof UploadInputPurpose];
+
+
+export const UploadInputPurpose = {
+  delivery: 'delivery',
+  meal: 'meal',
+} as const;
+
 export type UploadInputContentType = typeof UploadInputContentType[keyof typeof UploadInputContentType];
 
 
@@ -250,8 +314,9 @@ export const UploadInputContentType = {
 } as const;
 
 export interface UploadInput {
+  purpose: UploadInputPurpose;
   /** @minimum 1 */
-  needId: number;
+  needId?: number;
   /**
      * @minLength 1
      * @maxLength 200

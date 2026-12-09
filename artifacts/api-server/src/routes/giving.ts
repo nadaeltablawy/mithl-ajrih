@@ -9,34 +9,47 @@ import {
   TrackIftarResponse,
 } from "@workspace/api-zod";
 import { seedToday, cairoDate } from "../lib/seed";
-import { fetchNeedByToken, fetchVerifiedNeedsForDate } from "../lib/needs";
+import {
+  cairoNowMinutes,
+  cutoffMinutes,
+  DONOR_VISIBLE_STATUSES,
+  fetchNeedByToken,
+  fetchVerifiedNeedsForDate,
+  syncExpiredCutoffs,
+} from "../lib/needs";
 
 const router: IRouter = Router();
 
 router.get("/needs", async (_req, res): Promise<void> => {
   await seedToday();
-  const needs = await fetchVerifiedNeedsForDate(cairoDate());
+  const date = cairoDate();
+  await syncExpiredCutoffs(date);
+  const needs = await fetchVerifiedNeedsForDate(date);
   res.json(ListNeedsResponse.parse(needs));
 });
 
 router.get("/summary", async (_req, res): Promise<void> => {
   await seedToday();
   const date = cairoDate();
+  await syncExpiredCutoffs(date);
   const result = await pool.query(`
     SELECT COALESCE(SUM(n.meals_funded),0)::int AS "mealsFunded",
-      COUNT(*) FILTER (WHERE n.meals_funded = n.meals_target)::int AS "fullyFundedNeeds",
+      COUNT(*) FILTER (WHERE n.meals_funded = n.meals_target AND n.status = ANY($2::text[]))::int AS "fullyFundedNeeds",
       (SELECT COUNT(*)::int FROM donations d
         JOIN iftar_needs i ON i.id = d.need_id
         JOIN charities c2 ON c2.id = i.charity_id
-        WHERE i.date = $1 AND c2.verified = true) AS "donorsCount"
+        WHERE i.date = $1 AND c2.verified = true AND i.status = ANY($2::text[])) AS "donorsCount"
     FROM iftar_needs n
     JOIN charities c ON c.id = n.charity_id
-    WHERE n.date = $1 AND c.verified = true`, [date]);
+    WHERE n.date = $1 AND c.verified = true AND n.status = ANY($2::text[])`,
+    [date, DONOR_VISIBLE_STATUSES],
+  );
   res.json(GetSummaryResponse.parse({ ...result.rows[0], date }));
 });
 
 router.get("/track/:token", async (req, res): Promise<void> => {
   await seedToday();
+  await syncExpiredCutoffs(cairoDate());
   const params = TrackIftarParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: "Invalid tracking link." });
@@ -57,6 +70,7 @@ router.post("/donations", async (req, res): Promise<void> => {
     return;
   }
   const input = parsed.data;
+  const date = cairoDate();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -77,6 +91,7 @@ router.post("/donations", async (req, res): Promise<void> => {
       res.status(201).json(CreateDonationResponse.parse({ ...donation, createdAt: donation.createdAt.toISOString() }));
       return;
     }
+
     const needs = await client.query(`
       SELECT n.*, n.date::text AS date_text, n.tracking_token::text AS tracking_token_text,
         r.name AS restaurant_name, c.name AS charity_name, c.verified AS charity_verified
@@ -88,14 +103,33 @@ router.post("/donations", async (req, res): Promise<void> => {
       res.status(404).json({ error: "This iftar need could not be found." });
       return;
     }
+
+    // Enforce 2-hour funding cutoff atomically inside the lock
+    if (need.status === "open" && need.date_text === date) {
+      const cutoff = cutoffMinutes(String(need.delivery_time_hhmm || "16:45"));
+      if (cairoNowMinutes() >= cutoff) {
+        const nextStatus = need.meals_funded > 0 ? "ready to cook" : "not funded";
+        await client.query(
+          `UPDATE iftar_needs SET status = $1, meals_to_cook = $2, funding_closed_at = NOW() WHERE id = $3`,
+          [nextStatus, need.meals_funded, need.id],
+        );
+        await client.query("COMMIT");
+        res.status(409).json({ error: "Funding for this iftar has closed." });
+        return;
+      }
+    }
+
     const remaining = need.meals_target - need.meals_funded;
-    if (need.date_text !== cairoDate() || need.status !== "open" || remaining < input.meals) {
+    if (need.date_text !== date || need.status !== "open" || remaining < input.meals) {
       await client.query("ROLLBACK");
-      res.status(409).json({ error: remaining > 0 && need.status === "open"
-        ? `Only ${remaining} meals left — please refresh and choose again.`
-        : "This need is no longer accepting donations. Please choose another iftar." });
+      res.status(409).json({
+        error: remaining > 0 && need.status === "open"
+          ? `Only ${remaining} meals left — please refresh and choose again.`
+          : "This need is no longer accepting donations. Please choose another iftar.",
+      });
       return;
     }
+
     const amount = input.meals * need.price_per_meal;
     const donation = await client.query(`
       INSERT INTO donations (need_id,meals,amount,donor_name,anonymous,request_id)
@@ -105,7 +139,9 @@ router.post("/donations", async (req, res): Promise<void> => {
       UPDATE iftar_needs SET
         meals_funded = meals_funded + $1,
         status = CASE WHEN meals_funded + $1 = meals_target THEN 'fully funded' ELSE 'open' END,
-        funded_at = CASE WHEN meals_funded + $1 = meals_target THEN NOW() ELSE funded_at END
+        meals_to_cook = CASE WHEN meals_funded + $1 = meals_target THEN meals_target ELSE meals_to_cook END,
+        funded_at = CASE WHEN meals_funded + $1 = meals_target THEN NOW() ELSE funded_at END,
+        funding_closed_at = CASE WHEN meals_funded + $1 = meals_target THEN NOW() ELSE funding_closed_at END
       WHERE id = $2`,
       [input.meals, input.needId]);
     await client.query("COMMIT");

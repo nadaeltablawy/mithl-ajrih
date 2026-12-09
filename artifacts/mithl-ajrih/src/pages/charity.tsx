@@ -1,14 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, MapPin, Clock, ChefHat, CheckCheck, ArrowUpRight, Soup } from "lucide-react";
+import { Loader2, MapPin, Clock, ChefHat, CheckCheck, ArrowUpRight, Soup, Plus, X, Sparkles, Hourglass } from "lucide-react";
 import {
   useGetCharityDashboard, getGetCharityDashboardQueryKey, useListAvailableRestaurants, getListAvailableRestaurantsQueryKey,
-  getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, type IftarNeed,
+  getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, cancelNeed, type IftarNeed, type Kitchen,
 } from "@workspace/api-client-react";
-import { RoleGate, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, selectCls, Skel } from "@/components/portal";
+import { RoleGate, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, Skel } from "@/components/portal";
 import { StagePill, Progress } from "@/components/order-bits";
-import { GoldButton } from "@/components/layout";
+import { GoldButton, GhostButton } from "@/components/layout";
 import { egp, errorMessage, errorStatus } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -17,8 +17,11 @@ export default function CharityPage() {
   return <RoleGate role="charity"><Dashboard /></RoleGate>;
 }
 
+type DashData = { needs: IftarNeed[] };
+
 function Dashboard() {
   const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
   const dash = useGetCharityDashboard({ query: { queryKey: getGetCharityDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
   if (dash.isLoading) return <DashboardSkeleton />;
@@ -27,17 +30,22 @@ function Dashboard() {
   return (
     <div>
       <section className="night-sky text-[#FAF6EE]">
-        <div className="mx-auto max-w-5xl px-5 py-10 rise">
-          <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Charity dashboard · {account.neighborhood}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight" data-testid="text-org-name">{account.organizationName}</h1>
-            <span className="rounded-full bg-[#FAF6EE] p-0.5"><VerifiedBadge verified={account.verified} /></span>
+        <div className="mx-auto max-w-5xl px-5 py-10 rise flex flex-wrap items-end justify-between gap-5">
+          <div>
+            <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Charity dashboard · {account.neighborhood}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight" data-testid="text-org-name">{account.organizationName}</h1>
+              <span className="rounded-full bg-[#FAF6EE] p-0.5"><VerifiedBadge verified={account.verified} /></span>
+            </div>
+            {!account.verified && <p className="mt-3 max-w-lg text-sm text-[#FAF6EE]/70">You can post needs now. They appear to donors once your charity is verified.</p>}
           </div>
-          {!account.verified && <p className="mt-3 max-w-lg text-sm text-[#FAF6EE]/70">You can post needs now. They appear to donors once your charity is verified.</p>}
+          <GoldButton onClick={() => setOpen((o) => !o)} aria-expanded={open} data-testid="button-toggle-post">
+            {open ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {open ? "Close form" : "Post a new need"}
+          </GoldButton>
         </div>
       </section>
-      <div className="mx-auto max-w-5xl px-5 py-10 grid gap-8 md:grid-cols-[1fr_1.15fr] items-start">
-        <PostForm />
+      <div className="mx-auto max-w-3xl px-5 py-10 space-y-8">
+        {open && <PostForm neighborhood={account.neighborhood} onDone={() => setOpen(false)} />}
         <section>
           <h2 className="text-xl font-semibold">My needs</h2>
           <div className="mt-4 space-y-4">
@@ -45,7 +53,8 @@ function Dashboard() {
               <div className="rounded-[26px] border border-dashed border-[#C9A227]/50 bg-[#FBF5E4] p-8 text-center" data-testid="empty-needs">
                 <Soup className="mx-auto h-8 w-8 text-[#9A7B14]" />
                 <p className="mt-3 font-semibold">No needs posted yet</p>
-                <p className="mt-1 text-sm text-muted-foreground">Post today's iftar need and donors will start funding meals right away.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Post today's iftar need. Once a kitchen accepts, donors start funding.</p>
+                {!open && <GoldButton onClick={() => setOpen(true)} className="mt-5" data-testid="button-empty-post"><Plus className="h-4 w-4" /> Post a new need</GoldButton>}
               </div>
             ) : needs.map((n, i) => <NeedRow key={n.id} need={n} index={i} />)}
           </div>
@@ -57,70 +66,126 @@ function Dashboard() {
 
 function NeedRow({ need, index }: { need: IftarNeed; index: number }) {
   const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [askCancel, setAskCancel] = useState(false);
   const [err, setErr] = useState("");
-  const confirm = async () => {
-    if (busy) return; setBusy(true); setErr("");
-    try { const u = await confirmReceived(need.id); qc.setQueryData(getGetCharityDashboardQueryKey(), (old: { needs: IftarNeed[] } | undefined) => old ? { ...old, needs: old.needs.map((x) => x.id === u.id ? u : x) } : old); }
-    catch (e) { setErr(errorMessage(e)); qc.invalidateQueries({ queryKey: getGetCharityDashboardQueryKey() }); } finally { setBusy(false); }
+  const patch = (u: IftarNeed) => qc.setQueryData(getGetCharityDashboardQueryKey(), (old: DashData | undefined) => old ? { ...old, needs: old.needs.map((x) => x.id === u.id ? u : x) } : old);
+  const run = async (kind: string, fn: () => Promise<IftarNeed>) => {
+    if (busy) return; setBusy(kind); setErr("");
+    try { patch(await fn()); qc.invalidateQueries({ queryKey: getListNeedsQueryKey() }); qc.invalidateQueries({ queryKey: getListAvailableRestaurantsQueryKey() }); setAskCancel(false); }
+    catch (e) { setErr(errorMessage(e)); qc.invalidateQueries({ queryKey: getGetCharityDashboardQueryKey() }); } finally { setBusy(""); }
   };
+  const canCancel = need.status === "awaiting restaurant" || (need.status === "open" && need.mealsFunded === 0);
+  const inactive = need.status === "declined" || need.status === "cancelled" || need.status === "not funded";
   return (
-    <article className="rise rounded-[24px] border border-[#C9A227]/30 bg-card p-5 shadow-[var(--shadow)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-my-need-" + need.id}>
+    <article className={"rise rounded-[24px] border bg-card p-5 shadow-[var(--shadow)] " + (inactive ? "border-[#C9A227]/15 opacity-75" : "border-[#C9A227]/30")} style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-my-need-" + need.id}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-semibold flex items-center gap-2"><ChefHat className="h-4 w-4 text-[#9A7B14]" />{need.restaurantName}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{egp(need.pricePerMeal)} / meal · {egp(need.pricePerMeal * need.mealsTarget)} total</p>
+          <p className="font-semibold">{need.mealName}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground"><ChefHat className="h-3.5 w-3.5 text-[#9A7B14]" />{need.restaurantName} · {egp(need.pricePerMeal)} / meal · {egp(need.pricePerMeal * need.mealsTarget)} total</p>
         </div>
         <StagePill need={need} />
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{need.deliveryPlace}</span>
         <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{need.deliveryTime}</span>
+        <span className="flex items-center gap-1.5"><Hourglass className="h-3.5 w-3.5" />{need.fundingClosed ? "Funding closed" : "Funding closes at " + need.fundingClosesAt}</span>
       </div>
+      {need.status === "awaiting restaurant" && <p className="mt-3 rounded-2xl bg-[#FBF5E4] px-4 py-2.5 text-sm">Waiting for {need.restaurantName} to accept. Donors see it once accepted.</p>}
+      {need.status === "declined" && <p className="mt-3 rounded-2xl bg-[#F3ECDD] px-4 py-2.5 text-sm" data-testid={"text-decline-" + need.id}>{need.restaurantName} declined{need.declineReason ? ": " + need.declineReason : "."} You can post again with another kitchen.</p>}
+      {need.mealsToCook != null && need.mealsToCook < need.mealsTarget && need.status !== "not funded" && <p className="mt-3 text-sm text-[#8A6C0E]">Funding closed early — {need.mealsToCook} meals will be cooked.</p>}
       {need.note && <p className="mt-2 text-sm italic">{need.note}</p>}
-      <div className="mt-4"><Progress need={need} /></div>
+      {need.status !== "awaiting restaurant" && need.status !== "declined" && need.status !== "cancelled" && <div className="mt-4"><Progress need={need} /></div>}
       {need.photoUrl && <img src={need.photoUrl} alt="Delivery proof" loading="lazy" data-testid={"img-photo-" + need.id} className="mt-4 max-h-56 w-full rounded-2xl object-cover border border-[#C9A227]/25" />}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         {need.trackingToken ? <Link href={"/track/" + need.trackingToken} data-testid={"link-track-" + need.id} className="inline-flex items-center gap-1 text-sm font-semibold text-[#8A6C0E] hover:underline">Public timeline <ArrowUpRight className="h-3.5 w-3.5" /></Link> : <span />}
-        {need.status === "delivered" && !need.receivedAt && (
-          <GoldButton onClick={confirm} disabled={busy} className="px-5 py-2.5" data-testid={"button-confirm-" + need.id}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCheck className="h-4 w-4" />} Confirm received</GoldButton>
-        )}
-        {need.receivedAt && <span className="text-sm font-semibold text-[#8A6C0E]">Received. <span dir="rtl" lang="ar" className="font-amiri">الحمد لله</span></span>}
+        <div className="flex flex-wrap gap-2">
+          {canCancel && !askCancel && <GhostButton onClick={() => setAskCancel(true)} className="px-5 py-2.5" data-testid={"button-cancel-" + need.id}>Cancel need</GhostButton>}
+          {canCancel && askCancel && (
+            <>
+              <GhostButton onClick={() => setAskCancel(false)} className="px-4 py-2.5">Keep it</GhostButton>
+              <button onClick={() => run("cancel", () => cancelNeed(need.id))} disabled={!!busy} data-testid={"button-confirm-cancel-" + need.id} className="inline-flex items-center gap-2 rounded-full bg-destructive px-5 py-2.5 text-sm font-semibold text-[#FAF6EE] disabled:opacity-50">{busy === "cancel" && <Loader2 className="h-4 w-4 animate-spin" />} Yes, cancel</button>
+            </>
+          )}
+          {need.status === "delivered" && !need.receivedAt && (
+            <GoldButton onClick={() => run("confirm", () => confirmReceived(need.id))} disabled={!!busy} className="px-5 py-2.5" data-testid={"button-confirm-" + need.id}>{busy === "confirm" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCheck className="h-4 w-4" />} Confirm received</GoldButton>
+          )}
+          {need.receivedAt && <span className="text-sm font-semibold text-[#8A6C0E]">Received. <span dir="rtl" lang="ar" className="font-amiri">الحمد لله</span></span>}
+        </div>
       </div>
       {err && <div className="mt-3"><ErrorNote message={err} /></div>}
     </article>
   );
 }
 
-function PostForm() {
+const NEAR: Record<string, string[]> = {
+  shubra: ["ain shams", "heliopolis", "downtown", "imbaba"],
+  imbaba: ["mohandessin", "zamalek", "shubra", "dokki"],
+  "ain shams": ["heliopolis", "nasr city", "shubra"],
+  "sayeda zeinab": ["downtown", "garden city", "old cairo", "maadi"],
+  heliopolis: ["nasr city", "ain shams", "shubra"],
+  maadi: ["old cairo", "sayeda zeinab", "garden city"],
+  zamalek: ["dokki", "mohandessin", "downtown", "imbaba"],
+  "nasr city": ["heliopolis", "ain shams"],
+  dokki: ["mohandessin", "zamalek", "giza", "imbaba"],
+  mohandessin: ["dokki", "imbaba", "zamalek"],
+  downtown: ["sayeda zeinab", "zamalek", "garden city", "shubra"],
+};
+const norm = (s: string) => s.toLowerCase().trim();
+function proximity(a: string, b: string) {
+  const x = norm(a), y = norm(b);
+  if (x === y || x.includes(y) || y.includes(x)) return 0;
+  const key = Object.keys(NEAR).find((k) => x.includes(k));
+  const list = key ? NEAR[key] : [];
+  const i = list.findIndex((n) => y.includes(n));
+  return i === -1 ? 99 : 1 + i;
+}
+function suggest(kitchens: Kitchen[], hood: string, need: number) {
+  const usable = kitchens.filter((k) => k.meals.length > 0 && k.remainingCapacity > 0);
+  const ranked = [...usable].sort((a, b) => {
+    const ea = a.remainingCapacity >= need ? 0 : 1, eb = b.remainingCapacity >= need ? 0 : 1;
+    return ea - eb || proximity(hood, a.neighborhood) - proximity(hood, b.neighborhood) || b.remainingCapacity - a.remainingCapacity;
+  });
+  return ranked[0];
+}
+
+function PostForm({ neighborhood, onDone }: { neighborhood: string; onDone: () => void }) {
   const qc = useQueryClient();
   const rest = useListAvailableRestaurants({ query: { queryKey: getListAvailableRestaurantsQueryKey(), refetchInterval: 20000 } });
-  const [restaurantId, setRestaurantId] = useState("");
+  const [restaurantId, setRestaurantId] = useState<number | null>(null);
+  const [mealId, setMealId] = useState<number | null>(null);
   const [meals, setMeals] = useState("50");
   const [place, setPlace] = useState("");
   const [time, setTime] = useState("16:30");
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [okMsg, setOkMsg] = useState("");
-  const kitchens = rest.data ?? [];
-  const k = kitchens.find((x) => String(x.id) === restaurantId);
+  const kitchens = useMemo(() => (rest.data ?? []).filter((k) => k.meals.length > 0), [rest.data]);
+  const suggested = useMemo(() => suggest(kitchens, neighborhood, 50), [kitchens, neighborhood]);
+  useEffect(() => {
+    if (restaurantId == null && suggested) { setRestaurantId(suggested.id); setMealId(suggested.meals[0]?.id ?? null); }
+  }, [suggested, restaurantId]);
+  const k = kitchens.find((x) => x.id === restaurantId);
+  const meal = k?.meals.find((x) => x.id === mealId);
   const m = Math.floor(Number(meals) || 0);
 
+  const pickKitchen = (id: number) => { setRestaurantId(id); const kk = kitchens.find((x) => x.id === id); setMealId(kk?.meals[0]?.id ?? null); setErr(""); };
+
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); if (busy) return; setOkMsg("");
+    e.preventDefault(); if (busy) return;
     if (!k) return setErr("Choose a restaurant.");
+    if (!meal) return setErr("Choose a meal option.");
     if (m < 1) return setErr("Enter at least 1 meal.");
     if (m > k.remainingCapacity) return setErr(k.name + " has room for " + k.remainingCapacity + " more meals today.");
     if (place.trim().length < 3) return setErr("Add a delivery place.");
-    if (!/^(0[0-9]|1[0-6]):[0-5][0-9]$/.test(time)) return setErr("Delivery must be before Maghrib (by 16:59).");
+    if (!/^(0[2-9]|1[0-6]):[0-5][0-9]$/.test(time)) return setErr("Delivery must be before Maghrib (by 16:59).");
     setBusy(true); setErr("");
     try {
-      await postNeed({ restaurantId: k.id, meals: m, deliveryPlace: place.trim(), deliveryTime: time, note: note.trim() });
-      setOkMsg("Posted. Donors can fund it now."); setPlace(""); setNote(""); setMeals("50");
+      await postNeed({ restaurantId: k.id, mealOptionId: meal.id, meals: m, deliveryPlace: place.trim(), deliveryTime: time, note: note.trim() });
       qc.invalidateQueries({ queryKey: getGetCharityDashboardQueryKey() });
       qc.invalidateQueries({ queryKey: getListNeedsQueryKey() });
       qc.invalidateQueries({ queryKey: getListAvailableRestaurantsQueryKey() });
+      onDone();
     } catch (e2) {
       setErr(errorMessage(e2));
       if (errorStatus(e2) === 409) qc.invalidateQueries({ queryKey: getListAvailableRestaurantsQueryKey() });
@@ -128,34 +193,70 @@ function PostForm() {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="rise rounded-[26px] border border-[#C9A227]/40 bg-card p-6 shadow-[var(--shadow-md)] space-y-4 md:sticky md:top-28">
+    <form onSubmit={submit} noValidate className="rise rounded-[26px] border border-[#C9A227]/40 bg-card p-6 shadow-[var(--shadow-md)] space-y-5" data-testid="form-post-need">
       <div>
-        <h2 className="text-xl font-semibold">Post today's iftar need</h2>
-        <p className="mt-1 text-sm text-muted-foreground">You can post more than one need today.</p>
+        <h2 className="text-xl font-semibold">Post a new iftar need</h2>
+        <p className="mt-1 text-sm text-muted-foreground">The kitchen accepts first, then donors can fund it.</p>
       </div>
-      {rest.isLoading ? <Skel className="h-12" /> : rest.isError ? <ErrorNote message="Couldn't load kitchens." onRetry={() => rest.refetch()} /> : kitchens.length === 0 ? (
+      {rest.isLoading ? <Skel className="h-24" /> : rest.isError ? <ErrorNote message="Couldn't load kitchens." onRetry={() => rest.refetch()} /> : kitchens.length === 0 ? (
         <p className="rounded-2xl bg-[#F3ECDD] px-4 py-3 text-sm" data-testid="empty-kitchens">Every kitchen is fully booked for today. Check back soon.</p>
       ) : (
-        <Field label="Restaurant" hint={k ? k.mealDescription : "Only kitchens with room left today are listed."}>
-          <select value={restaurantId} onChange={(e) => setRestaurantId(e.target.value)} className={selectCls} data-testid="select-restaurant">
-            <option value="">Choose a kitchen</option>
-            {kitchens.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.neighborhood} · {x.remainingCapacity} left · {x.pricePerMeal} EGP</option>)}
-          </select>
-        </Field>
+        <>
+          {suggested && restaurantId === suggested.id && (
+            <div className="flex items-start gap-3 rounded-2xl night-sky px-4 py-3 text-[#FAF6EE]" data-testid="banner-suggested">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#C9A227]" />
+              <div className="text-sm">
+                <p className="font-semibold"><span className="mr-2 rounded-full bg-[#C9A227] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[#0F1B2D]">Suggested for you</span>{suggested.name}</p>
+                <p className="mt-1 text-[#FAF6EE]/70">Near {suggested.neighborhood} · {suggested.remainingCapacity} meals free today{suggested.minPrice != null ? " · from " + suggested.minPrice + " EGP/meal" : ""}</p>
+              </div>
+            </div>
+          )}
+          <div>
+            <p className="text-sm font-medium">Restaurant</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {kitchens.map((x) => (
+                <button type="button" key={x.id} onClick={() => pickKitchen(x.id)} data-testid={"button-kitchen-" + x.id} aria-pressed={x.id === restaurantId}
+                  className={"rounded-2xl border px-4 py-3 text-left transition-all " + (x.id === restaurantId ? "border-[#C9A227] bg-[#FBF5E4] shadow-[var(--shadow)]" : "border-[#C9A227]/25 hover:border-[#C9A227]/60")}>
+                  <p className="text-sm font-semibold">{x.name}{suggested?.id === x.id && <span className="ml-1.5 text-[10px] uppercase tracking-wider text-[#8A6C0E]">Suggested</span>}</p>
+                  <p className="text-xs text-muted-foreground">{x.neighborhood} · {x.remainingCapacity} left{x.minPrice != null ? " · from " + x.minPrice + " EGP" : ""}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+          {k && (
+            <div>
+              <p className="text-sm font-medium">Meal option</p>
+              <div className="mt-2 space-y-2">
+                {k.meals.map((o) => (
+                  <button type="button" key={o.id} onClick={() => setMealId(o.id)} data-testid={"button-meal-option-" + o.id} aria-pressed={o.id === mealId}
+                    className={"flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-all " + (o.id === mealId ? "border-[#C9A227] bg-[#FBF5E4]" : "border-[#C9A227]/25 hover:border-[#C9A227]/60")}>
+                    {o.photoUrl ? <img src={o.photoUrl} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" /> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-[#0F1B2D]"><Soup className="h-5 w-5 text-[#C9A227]" /></span>}
+                    <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{o.name}</span><span className="block text-xs text-muted-foreground">{o.description}</span></span>
+                    <span className="shrink-0 text-sm font-semibold tabular-nums">{egp(o.pricePerMeal)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
-      <Field label="Meals" hint={k ? "Up to " + k.remainingCapacity + " today" : undefined}>
-        <TextInput type="number" inputMode="numeric" min={1} max={k?.remainingCapacity} value={meals} onChange={(e) => setMeals(e.target.value)} data-testid="input-meals" />
-      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Meals" hint={k ? "Up to " + k.remainingCapacity + " today" : undefined}>
+          <TextInput type="number" inputMode="numeric" min={1} max={k?.remainingCapacity} value={meals} onChange={(e) => setMeals(e.target.value)} data-testid="input-meals" />
+        </Field>
+        <Field label="Delivery time" hint="Before Maghrib."><TextInput type="time" max="16:59" value={time} onChange={(e) => setTime(e.target.value)} data-testid="input-time" /></Field>
+      </div>
       <Field label="Delivery place"><TextInput value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Shubra shelter, Street 12" maxLength={200} data-testid="input-place" /></Field>
-      <Field label="Delivery time" hint="Before Maghrib."><TextInput type="time" max="16:59" value={time} onChange={(e) => setTime(e.target.value)} data-testid="input-time" /></Field>
       <Field label="Short note (optional)"><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Families at Shubra shelter" maxLength={500} data-testid="input-note" /></Field>
       <div className="flex items-baseline justify-between rounded-2xl bg-[#FBF5E4] px-4 py-3" data-testid="text-total">
-        <span className="text-sm text-muted-foreground">{k ? egp(k.pricePerMeal) + " × " + m : "Total needed"}</span>
-        <span className="text-lg font-semibold tabular-nums">{k ? egp(k.pricePerMeal * m) : "—"}</span>
+        <span className="text-sm text-muted-foreground">{meal ? egp(meal.pricePerMeal) + " × " + m : "Total needed"}</span>
+        <span className="text-lg font-semibold tabular-nums">{meal ? egp(meal.pricePerMeal * m) : "—"}</span>
       </div>
       {err && <ErrorNote message={err} />}
-      {okMsg && <p className="text-sm font-semibold text-[#8A6C0E]" data-testid="text-posted">{okMsg}</p>}
-      <GoldButton type="submit" disabled={busy || kitchens.length === 0} className="w-full" data-testid="button-post-need">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Post need</GoldButton>
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <GhostButton type="button" onClick={onDone}>Cancel</GhostButton>
+        <GoldButton type="submit" disabled={busy || kitchens.length === 0} data-testid="button-post-need">{busy && <Loader2 className="h-4 w-4 animate-spin" />} Send to restaurant</GoldButton>
+      </div>
     </form>
   );
 }

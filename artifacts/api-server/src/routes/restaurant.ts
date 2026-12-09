@@ -4,6 +4,13 @@ import {
   GetRestaurantDashboardResponse,
   UpdateKitchenBody,
   UpdateKitchenResponse,
+  AcceptOrderParams,
+  AcceptOrderResponse,
+  DeclineOrderParams,
+  DeclineOrderBody,
+  DeclineOrderResponse,
+  CloseFundingEarlyParams,
+  CloseFundingEarlyResponse,
   StartCookingParams,
   StartCookingResponse,
   MarkDeliveredParams,
@@ -11,7 +18,13 @@ import {
   MarkDeliveredResponse,
 } from "@workspace/api-zod";
 import { requireRole, toPublicAccount } from "../lib/auth";
-import { fetchNeedById, fetchRestaurantOrdersForDate } from "../lib/needs";
+import {
+  ACTIVE_CAPACITY_STATUSES,
+  fetchKitchenWithMeals,
+  fetchNeedById,
+  fetchRestaurantOrdersForDate,
+  syncExpiredCutoffs,
+} from "../lib/needs";
 import { cairoDate, seedToday } from "../lib/seed";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 
@@ -20,32 +33,14 @@ const objectStorageService = new ObjectStorageService();
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-async function fetchKitchen(restaurantId: number, date: string) {
-  const result = await pool.query(
-    `SELECT r.id, r.name, r.neighborhood, r.meal_description AS "mealDescription",
-        r.price_per_meal AS "pricePerMeal", r.daily_capacity AS "dailyCapacity",
-        COALESCE(SUM(n.meals_target), 0)::int AS booked
-      FROM restaurants r
-      LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $2
-      WHERE r.id = $1
-      GROUP BY r.id`,
-    [restaurantId, date],
-  );
-  if (!result.rowCount) return null;
-  const row = result.rows[0];
-  return {
-    ...row,
-    remainingCapacity: Math.max(0, Number(row.dailyCapacity) - Number(row.booked)),
-  };
-}
-
 router.get("/restaurant/dashboard", async (req, res): Promise<void> => {
   await seedToday();
   const account = await requireRole(req, res, "restaurant");
   if (!account || !account.restaurantId) return;
   const date = cairoDate();
+  await syncExpiredCutoffs(date);
   const [kitchen, orders] = await Promise.all([
-    fetchKitchen(account.restaurantId, date),
+    fetchKitchenWithMeals(account.restaurantId, date),
     fetchRestaurantOrdersForDate(account.restaurantId, date),
   ]);
   if (!kitchen) {
@@ -66,32 +61,125 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
 
   const parsed = UpdateKitchenBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Enter a meal description, a valid price in EGP, and a positive daily capacity." });
+    res.status(400).json({ error: "Add 1 to 3 meal options (name, description, price) and a daily capacity." });
     return;
   }
   const input = parsed.data;
   const date = cairoDate();
+  await syncExpiredCutoffs(date);
+
+  // Validate any newly uploaded meal photos before opening transaction
+  const existingPhotosRes = await pool.query(
+    `SELECT photo_object_path FROM meal_options WHERE restaurant_id = $1 AND photo_object_path IS NOT NULL`,
+    [account.restaurantId],
+  );
+  const existingPhotos = new Set(existingPhotosRes.rows.map((r: { photo_object_path: string }) => r.photo_object_path));
+
+  for (const meal of input.meals) {
+    const p = meal.photoObjectPath;
+    if (!p) continue;
+    if (existingPhotos.has(p)) continue;
+    if (!p.startsWith("/objects/uploads/")) {
+      res.status(400).json({ error: "Invalid meal photo path." });
+      return;
+    }
+    const ticket = await pool.query(
+      `SELECT object_path, content_type FROM delivery_uploads
+       WHERE object_path = $1 AND account_id = $2 AND purpose = 'meal'`,
+      [p, account.id],
+    );
+    if (!ticket.rowCount) {
+      res.status(400).json({ error: "Please re-upload the meal photo." });
+      return;
+    }
+    try {
+      const file = await objectStorageService.getObjectEntityFile(p);
+      const [metadata] = await file.getMetadata();
+      const size = Number(metadata.size ?? 0);
+      const contentType = String(metadata.contentType ?? ticket.rows[0].content_type);
+      if (size <= 0 || size > MAX_IMAGE_BYTES || !ALLOWED_IMAGE_TYPES.has(contentType)) {
+        res.status(400).json({ error: "Meal photo must be a JPG, PNG, or WebP image under 5 MB." });
+        return;
+      }
+      await objectStorageService.trySetObjectEntityAclPolicy(p, {
+        owner: String(account.id),
+        visibility: "public",
+      });
+    } catch (err) {
+      if (err instanceof ObjectNotFoundError) {
+        res.status(400).json({ error: "Meal photo did not finish uploading. Please try again." });
+        return;
+      }
+      throw err;
+    }
+  }
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query(`SELECT id FROM restaurants WHERE id = $1 FOR UPDATE`, [account.restaurantId]);
     const bookedRes = await client.query(
-      `SELECT COALESCE(SUM(meals_target), 0)::int AS booked FROM iftar_needs WHERE restaurant_id = $1 AND date = $2`,
-      [account.restaurantId, date],
+      `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
+       FROM iftar_needs
+       WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
+      [account.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
     );
     const booked = Number(bookedRes.rows[0].booked);
     if (input.dailyCapacity < booked) {
       await client.query("ROLLBACK");
-      res.status(409).json({ error: `Daily capacity cannot be lower than today's ${booked} booked meals.` });
+      res.status(409).json({ error: `Daily capacity cannot be lower than today's ${booked} committed meals.` });
       return;
     }
+
+    const firstMeal = input.meals[0];
+    const minPrice = Math.min(...input.meals.map((m) => m.pricePerMeal));
     await client.query(
       `UPDATE restaurants SET meal_description = $1, price_per_meal = $2, daily_capacity = $3 WHERE id = $4`,
-      [input.mealDescription.trim(), input.pricePerMeal, input.dailyCapacity, account.restaurantId],
+      [firstMeal.description.trim(), minPrice, input.dailyCapacity, account.restaurantId],
     );
+
+    const keepIds: number[] = [];
+    for (const [sortOrder, meal] of input.meals.entries()) {
+      const photoPath = meal.photoObjectPath === undefined ? undefined : meal.photoObjectPath;
+      if (meal.id) {
+        const upd = await client.query(
+          `UPDATE meal_options
+           SET name = $1, description = $2, price_per_meal = $3, sort_order = $4, active = true,
+               photo_object_path = CASE WHEN $5::boolean THEN $6 ELSE photo_object_path END
+           WHERE id = $7 AND restaurant_id = $8 RETURNING id`,
+          [
+            meal.name.trim(),
+            meal.description.trim(),
+            meal.pricePerMeal,
+            sortOrder,
+            photoPath !== undefined,
+            photoPath ?? null,
+            meal.id,
+            account.restaurantId,
+          ],
+        );
+        if (upd.rowCount) {
+          keepIds.push(Number(upd.rows[0].id));
+          continue;
+        }
+      }
+      const ins = await client.query(
+        `INSERT INTO meal_options (restaurant_id, name, description, price_per_meal, photo_object_path, sort_order, active)
+         VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING id`,
+        [account.restaurantId, meal.name.trim(), meal.description.trim(), meal.pricePerMeal, photoPath ?? null, sortOrder],
+      );
+      keepIds.push(Number(ins.rows[0].id));
+    }
+
+    // Soft-deactivate removed options so historical needs keep their reference
+    await client.query(
+      `UPDATE meal_options SET active = false WHERE restaurant_id = $1 AND NOT (id = ANY($2::int[]))`,
+      [account.restaurantId, keepIds],
+    );
+
     await client.query("COMMIT");
 
-    const kitchen = await fetchKitchen(account.restaurantId, date);
+    const kitchen = await fetchKitchenWithMeals(account.restaurantId, date);
     res.json(UpdateKitchenResponse.parse(kitchen));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -101,11 +189,11 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
   }
 });
 
-router.post("/restaurant/orders/:id/cook", async (req, res): Promise<void> => {
+router.post("/restaurant/orders/:id/accept", async (req, res): Promise<void> => {
   const account = await requireRole(req, res, "restaurant");
   if (!account || !account.restaurantId) return;
 
-  const params = StartCookingParams.safeParse(req.params);
+  const params = AcceptOrderParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: "Invalid order ID." });
     return;
@@ -129,17 +217,181 @@ router.post("/restaurant/orders/:id/cook", async (req, res): Promise<void> => {
       res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
       return;
     }
-    if (order.status !== "fully funded") {
+    if (order.status !== "awaiting restaurant") {
+      await client.query("ROLLBACK");
+      res.status(409).json({ error: "This request has already been handled." });
+      return;
+    }
+    await client.query(
+      `UPDATE iftar_needs SET status = 'open', accepted_at = NOW() WHERE id = $1`,
+      [order.id],
+    );
+    await client.query("COMMIT");
+
+    const updated = await fetchNeedById(order.id);
+    res.json(AcceptOrderResponse.parse(updated));
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+});
+
+router.post("/restaurant/orders/:id/decline", async (req, res): Promise<void> => {
+  const account = await requireRole(req, res, "restaurant");
+  if (!account || !account.restaurantId) return;
+
+  const params = DeclineOrderParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid order ID." });
+    return;
+  }
+  const body = DeclineOrderBody.safeParse(req.body ?? {});
+  if (!body.success) {
+    res.status(400).json({ error: "Decline reason must be 300 characters or fewer." });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const orderRes = await client.query(
+      `SELECT id, restaurant_id, status FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      [params.data.id],
+    );
+    if (!orderRes.rowCount) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Order not found." });
+      return;
+    }
+    const order = orderRes.rows[0];
+    if (order.restaurant_id !== account.restaurantId) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      return;
+    }
+    if (order.status !== "awaiting restaurant") {
+      await client.query("ROLLBACK");
+      res.status(409).json({ error: "This request can no longer be declined." });
+      return;
+    }
+    const reason = body.data.reason?.trim() || null;
+    await client.query(
+      `UPDATE iftar_needs SET status = 'declined', decline_reason = $1 WHERE id = $2`,
+      [reason, order.id],
+    );
+    await client.query("COMMIT");
+
+    const updated = await fetchNeedById(order.id);
+    res.json(DeclineOrderResponse.parse(updated));
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+});
+
+router.post("/restaurant/orders/:id/close-funding", async (req, res): Promise<void> => {
+  const account = await requireRole(req, res, "restaurant");
+  if (!account || !account.restaurantId) return;
+
+  const params = CloseFundingEarlyParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid order ID." });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const orderRes = await client.query(
+      `SELECT id, restaurant_id, status, meals_funded FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      [params.data.id],
+    );
+    if (!orderRes.rowCount) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Order not found." });
+      return;
+    }
+    const order = orderRes.rows[0];
+    if (order.restaurant_id !== account.restaurantId) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      return;
+    }
+    if (order.status !== "open" || Number(order.meals_funded) < 1) {
+      await client.query("ROLLBACK");
+      res.status(409).json({ error: "You can close funding early only on an open order with at least 1 funded meal." });
+      return;
+    }
+    await client.query(
+      `UPDATE iftar_needs
+       SET status = 'cooking',
+           meals_to_cook = meals_funded,
+           funding_closed_at = NOW(),
+           cooking_at = NOW()
+       WHERE id = $1`,
+      [order.id],
+    );
+    await client.query("COMMIT");
+
+    const updated = await fetchNeedById(order.id);
+    res.json(CloseFundingEarlyResponse.parse(updated));
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+});
+
+router.post("/restaurant/orders/:id/cook", async (req, res): Promise<void> => {
+  const account = await requireRole(req, res, "restaurant");
+  if (!account || !account.restaurantId) return;
+
+  const params = StartCookingParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid order ID." });
+    return;
+  }
+
+  await syncExpiredCutoffs(cairoDate());
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const orderRes = await client.query(
+      `SELECT id, restaurant_id, status, meals_funded, meals_to_cook FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      [params.data.id],
+    );
+    if (!orderRes.rowCount) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Order not found." });
+      return;
+    }
+    const order = orderRes.rows[0];
+    if (order.restaurant_id !== account.restaurantId) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      return;
+    }
+    if (order.status !== "fully funded" && order.status !== "ready to cook") {
       await client.query("ROLLBACK");
       res.status(409).json({
         error: order.status === "open"
-          ? "Only fully funded orders can be started."
-          : "This order has already moved past the fully funded stage.",
+          ? "Only fully funded or ready-to-cook orders can be started. You can close funding early once at least 1 meal is funded."
+          : "This order cannot start cooking from its current status.",
       });
       return;
     }
     await client.query(
-      `UPDATE iftar_needs SET status = 'cooking', cooking_at = NOW() WHERE id = $1`,
+      `UPDATE iftar_needs
+       SET status = 'cooking',
+           meals_to_cook = COALESCE(meals_to_cook, meals_funded),
+           cooking_at = NOW()
+       WHERE id = $1`,
       [order.id],
     );
     await client.query("COMMIT");
@@ -175,10 +427,9 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
     return;
   }
 
-  // Verify upload ticket belongs to this restaurant account & order
   const ticket = await pool.query(
     `SELECT object_path, content_type FROM delivery_uploads
-     WHERE object_path = $1 AND need_id = $2 AND account_id = $3`,
+     WHERE object_path = $1 AND need_id = $2 AND account_id = $3 AND purpose = 'delivery'`,
     [objectPath, params.data.id, account.id],
   );
   if (!ticket.rowCount) {
@@ -186,7 +437,6 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
     return;
   }
 
-  // Verify uploaded object actually exists in App Storage and is a valid image <= 5MB
   try {
     const file = await objectStorageService.getObjectEntityFile(objectPath);
     const [metadata] = await file.getMetadata();

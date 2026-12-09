@@ -29,6 +29,7 @@ import type {
   AccountSession,
   ApiError,
   CharityDashboard,
+  DeclineInput,
   DeliveryInput,
   DemoInput,
   DonationInput,
@@ -622,6 +623,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getPostNeedMutationOptions(options), queryClient);
     }
 
+export const getCancelNeedUrl = (id: number,) => {
+
+
+
+
+  return `/api/charity/needs/${id}/cancel`
+}
+
+export const cancelNeed = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<IftarNeed> => {
+
+  return customFetch<IftarNeed>(getCancelNeedUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCancelNeedMutationKey = () => ['cancelNeed'] as const;
+
+export const getCancelNeedMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelNeed>>, TError,CancelNeedMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelNeed>>, TError,CancelNeedMutationVariables, TContext> => {
+
+const mutationKey = getCancelNeedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelNeed>>, CancelNeedMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  cancelNeed(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelNeedMutationResult = NonNullable<Awaited<ReturnType<typeof cancelNeed>>>
+
+    export type CancelNeedMutationError = ErrorType<unknown>
+    export type CancelNeedMutationVariables = {id: number}
+
+    export const useCancelNeed = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelNeed>>, TError,CancelNeedMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelNeed>>,
+        TError,
+        CancelNeedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelNeedMutationOptions(options), queryClient);
+    }
+
 export const getConfirmReceivedUrl = (id: number,) => {
 
 
@@ -946,6 +1015,211 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdateKitchenMutationOptions(options), queryClient);
     }
 
+export const getAcceptOrderUrl = (id: number,) => {
+
+
+
+
+  return `/api/restaurant/orders/${id}/accept`
+}
+
+export const acceptOrder = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<IftarNeed> => {
+
+  return customFetch<IftarNeed>(getAcceptOrderUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAcceptOrderMutationKey = () => ['acceptOrder'] as const;
+
+export const getAcceptOrderMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptOrder>>, TError,AcceptOrderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptOrder>>, TError,AcceptOrderMutationVariables, TContext> => {
+
+const mutationKey = getAcceptOrderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptOrder>>, AcceptOrderMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  acceptOrder(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptOrderMutationResult = NonNullable<Awaited<ReturnType<typeof acceptOrder>>>
+
+    export type AcceptOrderMutationError = ErrorType<unknown>
+    export type AcceptOrderMutationVariables = {id: number}
+
+    export const useAcceptOrder = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptOrder>>, TError,AcceptOrderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptOrder>>,
+        TError,
+        AcceptOrderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptOrderMutationOptions(options), queryClient);
+    }
+
+export const getDeclineOrderUrl = (id: number,) => {
+
+
+
+
+  return `/api/restaurant/orders/${id}/decline`
+}
+
+export const declineOrder = async (id: number,
+    declineInput?: DeclineInput, options?: Parameters<typeof customFetch>[1]): Promise<IftarNeed> => {
+
+  return customFetch<IftarNeed>(getDeclineOrderUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(declineInput)
+  }
+);}
+
+
+
+
+
+export const getDeclineOrderMutationKey = () => ['declineOrder'] as const;
+
+export const getDeclineOrderMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declineOrder>>, TError,DeclineOrderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof declineOrder>>, TError,DeclineOrderMutationVariables, TContext> => {
+
+const mutationKey = getDeclineOrderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof declineOrder>>, DeclineOrderMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  declineOrder(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeclineOrderMutationResult = NonNullable<Awaited<ReturnType<typeof declineOrder>>>
+    export type DeclineOrderMutationBody = BodyType<DeclineInput> | undefined
+    export type DeclineOrderMutationError = ErrorType<unknown>
+    export type DeclineOrderMutationVariables = {id: number;data?: BodyType<DeclineInput>}
+
+    export const useDeclineOrder = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof declineOrder>>, TError,DeclineOrderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof declineOrder>>,
+        TError,
+        DeclineOrderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeclineOrderMutationOptions(options), queryClient);
+    }
+
+export const getCloseFundingEarlyUrl = (id: number,) => {
+
+
+
+
+  return `/api/restaurant/orders/${id}/close-funding`
+}
+
+export const closeFundingEarly = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<IftarNeed> => {
+
+  return customFetch<IftarNeed>(getCloseFundingEarlyUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCloseFundingEarlyMutationKey = () => ['closeFundingEarly'] as const;
+
+export const getCloseFundingEarlyMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeFundingEarly>>, TError,CloseFundingEarlyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof closeFundingEarly>>, TError,CloseFundingEarlyMutationVariables, TContext> => {
+
+const mutationKey = getCloseFundingEarlyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof closeFundingEarly>>, CloseFundingEarlyMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  closeFundingEarly(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CloseFundingEarlyMutationResult = NonNullable<Awaited<ReturnType<typeof closeFundingEarly>>>
+
+    export type CloseFundingEarlyMutationError = ErrorType<unknown>
+    export type CloseFundingEarlyMutationVariables = {id: number}
+
+    export const useCloseFundingEarly = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof closeFundingEarly>>, TError,CloseFundingEarlyMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof closeFundingEarly>>,
+        TError,
+        CloseFundingEarlyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCloseFundingEarlyMutationOptions(options), queryClient);
+    }
+
 export const getStartCookingUrl = (id: number,) => {
 
 
@@ -1254,7 +1528,7 @@ export const getListNeedsUrl = () => {
 }
 
 /**
- * @summary Today's Cairo iftar needs
+ * @summary Today's Cairo iftar needs visible to donors
  */
 export const listNeeds = async ( options?: Parameters<typeof customFetch>[1]): Promise<IftarNeed[]> => {
 
@@ -1300,7 +1574,7 @@ export type ListNeedsQueryResult = NonNullable<Awaited<ReturnType<typeof listNee
 export type ListNeedsQueryError = ErrorType<unknown>
 
 
-/** @summary Today's Cairo iftar needs */
+/** @summary Today's Cairo iftar needs visible to donors */
 export function useListNeeds<TData = Awaited<ReturnType<typeof listNeeds>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNeeds>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -1311,7 +1585,7 @@ export function useListNeeds<TData = Awaited<ReturnType<typeof listNeeds>>, TErr
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Today's Cairo iftar needs */
+/** @summary Today's Cairo iftar needs visible to donors */
 export function useListNeeds<TData = Awaited<ReturnType<typeof listNeeds>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNeeds>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -1322,12 +1596,12 @@ export function useListNeeds<TData = Awaited<ReturnType<typeof listNeeds>>, TErr
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Today's Cairo iftar needs */
+/** @summary Today's Cairo iftar needs visible to donors */
 export function useListNeeds<TData = Awaited<ReturnType<typeof listNeeds>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNeeds>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Today's Cairo iftar needs */
+/** @summary Today's Cairo iftar needs visible to donors */
 export function useListNeeds<TData = Awaited<ReturnType<typeof listNeeds>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listNeeds>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient

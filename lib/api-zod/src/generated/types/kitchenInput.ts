@@ -5,21 +5,17 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { MealOptionInput } from './mealOptionInput';
 
 export interface KitchenInput {
-  /**
-     * @minLength 3
-     * @maxLength 500
-     */
-  mealDescription: string;
-  /**
-     * @minimum 1
-     * @maximum 100000
-     */
-  pricePerMeal: number;
   /**
      * @minimum 1
      * @maximum 10000
      */
   dailyCapacity: number;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  meals: MealOptionInput[];
 }

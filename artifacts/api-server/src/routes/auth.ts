@@ -13,6 +13,7 @@ import {
 import {
   clearSession,
   createSession,
+  deleteSessionRow,
   getSessionAccount,
   hashPassword,
   toPublicAccount,
@@ -93,7 +94,7 @@ router.post("/auth/signup", async (req, res): Promise<void> => {
     await client.query("COMMIT");
 
     const accountId = inserted.rows[0].id as number;
-    await clearSession(req, res);
+    await deleteSessionRow(req);
     await createSession(res, accountId);
 
     res.status(201).json(SignUpResponse.parse({
@@ -141,7 +142,7 @@ router.post("/auth/signin", async (req, res): Promise<void> => {
     res.status(401).json({ error: "Invalid email or password." });
     return;
   }
-  await clearSession(req, res);
+  await deleteSessionRow(req);
   await createSession(res, row.id);
   res.json(SignInResponse.parse({
     id: row.id,
@@ -176,7 +177,7 @@ router.post("/auth/demo", async (req, res): Promise<void> => {
     return;
   }
   const row = result.rows[0];
-  await clearSession(req, res);
+  await deleteSessionRow(req);
   await createSession(res, row.id);
   res.json(DemoSignInResponse.parse({
     id: row.id,

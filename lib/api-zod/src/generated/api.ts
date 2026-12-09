@@ -124,29 +124,40 @@ export const GetCharityDashboardResponse = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 }))
 })
 
 
 export const postNeedBodyRestaurantIdMin = 1;
+
+export const postNeedBodyMealOptionIdMin = 1;
 
 export const postNeedBodyMealsMin = 1;
 export const postNeedBodyMealsMax = 10000;
@@ -154,13 +165,14 @@ export const postNeedBodyMealsMax = 10000;
 export const postNeedBodyDeliveryPlaceMin = 3;
 export const postNeedBodyDeliveryPlaceMax = 200;
 
-export const postNeedBodyDeliveryTimeRegExp = new RegExp('^(0[0-9]|1[0-6]):[0-5][0-9]$');
+export const postNeedBodyDeliveryTimeRegExp = new RegExp('^(0[2-9]|1[0-9]|2[0-3]):[0-5][0-9]$');
 export const postNeedBodyNoteMax = 500;
 
 
 
 export const PostNeedBody = zod.object({
   "restaurantId": zod.int().min(postNeedBodyRestaurantIdMin),
+  "mealOptionId": zod.int().min(postNeedBodyMealOptionIdMin),
   "meals": zod.int().min(postNeedBodyMealsMin).max(postNeedBodyMealsMax),
   "deliveryPlace": zod.string().min(postNeedBodyDeliveryPlaceMin).max(postNeedBodyDeliveryPlaceMax),
   "deliveryTime": zod.string().regex(postNeedBodyDeliveryTimeRegExp),
@@ -173,24 +185,77 @@ export const PostNeedResponse = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
+})
+
+
+export const cancelNeedPathIdMin = 1;
+
+
+
+export const CancelNeedParams = zod.object({
+  "id": zod.coerce.number().int().min(cancelNeedPathIdMin)
+})
+
+export const CancelNeedResponse = zod.object({
+  "id": zod.int(),
+  "charityName": zod.string(),
+  "neighborhood": zod.string(),
+  "description": zod.string(),
+  "logoInitial": zod.string(),
+  "verified": zod.boolean(),
+  "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
+  "mealDescription": zod.string(),
+  "pricePerMeal": zod.int(),
+  "dailyCapacity": zod.int(),
+  "date": zod.string(),
+  "mealsTarget": zod.int(),
+  "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
+  "deliveryPlace": zod.string(),
+  "deliveryTime": zod.string(),
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 })
 
 
@@ -208,24 +273,33 @@ export const ConfirmReceivedResponse = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 })
 
 
@@ -233,11 +307,17 @@ export const ListAvailableRestaurantsResponseItem = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "neighborhood": zod.string(),
-  "mealDescription": zod.string(),
-  "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "booked": zod.int(),
-  "remainingCapacity": zod.int()
+  "remainingCapacity": zod.int(),
+  "minPrice": zod.int().nullable(),
+  "meals": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "pricePerMeal": zod.int(),
+  "photoUrl": zod.string().nullable()
+}))
 })
 export const ListAvailableRestaurantsResponse = zod.array(ListAvailableRestaurantsResponseItem)
 
@@ -257,11 +337,17 @@ export const GetRestaurantDashboardResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "neighborhood": zod.string(),
-  "mealDescription": zod.string(),
-  "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "booked": zod.int(),
-  "remainingCapacity": zod.int()
+  "remainingCapacity": zod.int(),
+  "minPrice": zod.int().nullable(),
+  "meals": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "pricePerMeal": zod.int(),
+  "photoUrl": zod.string().nullable()
+}))
 }),
   "orders": zod.array(zod.object({
   "id": zod.int(),
@@ -269,54 +355,224 @@ export const GetRestaurantDashboardResponse = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 }))
 })
 
 
-export const updateKitchenBodyMealDescriptionMin = 3;
-export const updateKitchenBodyMealDescriptionMax = 500;
-
-export const updateKitchenBodyPricePerMealMin = 1;
-export const updateKitchenBodyPricePerMealMax = 100000;
-
 export const updateKitchenBodyDailyCapacityMin = 1;
 export const updateKitchenBodyDailyCapacityMax = 10000;
+
+export const updateKitchenBodyMealsItemIdMin = 1;
+
+export const updateKitchenBodyMealsItemNameMin = 2;
+export const updateKitchenBodyMealsItemNameMax = 80;
+
+export const updateKitchenBodyMealsItemDescriptionMin = 3;
+export const updateKitchenBodyMealsItemDescriptionMax = 300;
+
+export const updateKitchenBodyMealsItemPricePerMealMin = 1;
+export const updateKitchenBodyMealsItemPricePerMealMax = 100000;
+
+export const updateKitchenBodyMealsItemPhotoObjectPathMax = 200;
+
+export const updateKitchenBodyMealsMin = 1;
+export const updateKitchenBodyMealsMax = 3;
 
 
 
 export const UpdateKitchenBody = zod.object({
-  "mealDescription": zod.string().min(updateKitchenBodyMealDescriptionMin).max(updateKitchenBodyMealDescriptionMax),
-  "pricePerMeal": zod.int().min(updateKitchenBodyPricePerMealMin).max(updateKitchenBodyPricePerMealMax),
-  "dailyCapacity": zod.int().min(updateKitchenBodyDailyCapacityMin).max(updateKitchenBodyDailyCapacityMax)
+  "dailyCapacity": zod.int().min(updateKitchenBodyDailyCapacityMin).max(updateKitchenBodyDailyCapacityMax),
+  "meals": zod.array(zod.object({
+  "id": zod.int().min(updateKitchenBodyMealsItemIdMin).optional(),
+  "name": zod.string().min(updateKitchenBodyMealsItemNameMin).max(updateKitchenBodyMealsItemNameMax),
+  "description": zod.string().min(updateKitchenBodyMealsItemDescriptionMin).max(updateKitchenBodyMealsItemDescriptionMax),
+  "pricePerMeal": zod.int().min(updateKitchenBodyMealsItemPricePerMealMin).max(updateKitchenBodyMealsItemPricePerMealMax),
+  "photoObjectPath": zod.string().max(updateKitchenBodyMealsItemPhotoObjectPathMax).nullish()
+})).min(updateKitchenBodyMealsMin).max(updateKitchenBodyMealsMax)
 })
 
 export const UpdateKitchenResponse = zod.object({
   "id": zod.int(),
   "name": zod.string(),
   "neighborhood": zod.string(),
+  "dailyCapacity": zod.int(),
+  "booked": zod.int(),
+  "remainingCapacity": zod.int(),
+  "minPrice": zod.int().nullable(),
+  "meals": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "pricePerMeal": zod.int(),
+  "photoUrl": zod.string().nullable()
+}))
+})
+
+
+export const acceptOrderPathIdMin = 1;
+
+
+
+export const AcceptOrderParams = zod.object({
+  "id": zod.coerce.number().int().min(acceptOrderPathIdMin)
+})
+
+export const AcceptOrderResponse = zod.object({
+  "id": zod.int(),
+  "charityName": zod.string(),
+  "neighborhood": zod.string(),
+  "description": zod.string(),
+  "logoInitial": zod.string(),
+  "verified": zod.boolean(),
+  "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
-  "booked": zod.int(),
-  "remainingCapacity": zod.int()
+  "date": zod.string(),
+  "mealsTarget": zod.int(),
+  "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
+  "deliveryPlace": zod.string(),
+  "deliveryTime": zod.string(),
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
+})
+
+
+export const declineOrderPathIdMin = 1;
+
+
+
+export const DeclineOrderParams = zod.object({
+  "id": zod.coerce.number().int().min(declineOrderPathIdMin)
+})
+
+export const declineOrderBodyReasonMax = 300;
+
+
+
+export const DeclineOrderBody = zod.object({
+  "reason": zod.string().max(declineOrderBodyReasonMax).optional()
+})
+
+export const DeclineOrderResponse = zod.object({
+  "id": zod.int(),
+  "charityName": zod.string(),
+  "neighborhood": zod.string(),
+  "description": zod.string(),
+  "logoInitial": zod.string(),
+  "verified": zod.boolean(),
+  "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
+  "mealDescription": zod.string(),
+  "pricePerMeal": zod.int(),
+  "dailyCapacity": zod.int(),
+  "date": zod.string(),
+  "mealsTarget": zod.int(),
+  "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
+  "deliveryPlace": zod.string(),
+  "deliveryTime": zod.string(),
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
+})
+
+
+export const closeFundingEarlyPathIdMin = 1;
+
+
+
+export const CloseFundingEarlyParams = zod.object({
+  "id": zod.coerce.number().int().min(closeFundingEarlyPathIdMin)
+})
+
+export const CloseFundingEarlyResponse = zod.object({
+  "id": zod.int(),
+  "charityName": zod.string(),
+  "neighborhood": zod.string(),
+  "description": zod.string(),
+  "logoInitial": zod.string(),
+  "verified": zod.boolean(),
+  "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
+  "mealDescription": zod.string(),
+  "pricePerMeal": zod.int(),
+  "dailyCapacity": zod.int(),
+  "date": zod.string(),
+  "mealsTarget": zod.int(),
+  "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
+  "deliveryPlace": zod.string(),
+  "deliveryTime": zod.string(),
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 })
 
 
@@ -334,24 +590,33 @@ export const StartCookingResponse = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 })
 
 
@@ -378,24 +643,33 @@ export const MarkDeliveredResponse = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 })
 
 
@@ -410,7 +684,8 @@ export const requestUploadUrlBodySizeMax = 5242880;
 
 
 export const RequestUploadUrlBody = zod.object({
-  "needId": zod.int().min(requestUploadUrlBodyNeedIdMin),
+  "purpose": zod.enum(['delivery', 'meal']),
+  "needId": zod.int().min(requestUploadUrlBodyNeedIdMin).optional(),
   "name": zod.string().min(requestUploadUrlBodyNameMin).max(requestUploadUrlBodyNameMax),
   "size": zod.int().min(requestUploadUrlBodySizeMin).max(requestUploadUrlBodySizeMax),
   "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
@@ -432,29 +707,38 @@ export const TrackIftarResponse = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 })
 
 
 /**
- * @summary Today's Cairo iftar needs
+ * @summary Today's Cairo iftar needs visible to donors
  */
 export const ListNeedsResponseItem = zod.object({
   "id": zod.int(),
@@ -462,24 +746,33 @@ export const ListNeedsResponseItem = zod.object({
   "neighborhood": zod.string(),
   "description": zod.string(),
   "logoInitial": zod.string(),
+  "verified": zod.boolean(),
   "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
   "mealDescription": zod.string(),
   "pricePerMeal": zod.int(),
   "dailyCapacity": zod.int(),
   "date": zod.string(),
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
-  "status": zod.enum(['open', 'fully funded', 'cooking', 'delivered']),
-  "verified": zod.boolean().optional(),
-  "note": zod.string().optional(),
-  "photoUrl": zod.string().nullish(),
-  "trackingToken": zod.string().optional(),
-  "fundedAt": zod.string().nullish(),
-  "cookingAt": zod.string().nullish(),
-  "deliveredAt": zod.string().nullish(),
-  "receivedAt": zod.string().nullish()
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
 })
 export const ListNeedsResponse = zod.array(ListNeedsResponseItem)
 
@@ -527,7 +820,7 @@ export const CreateDonationResponse = zod.object({
   "createdAt": zod.string(),
   "charityName": zod.string(),
   "restaurantName": zod.string(),
-  "trackingToken": zod.string().optional()
+  "trackingToken": zod.string()
 })
 
 

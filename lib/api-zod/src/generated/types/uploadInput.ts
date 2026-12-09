@@ -6,10 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { UploadInputContentType } from './uploadInputContentType';
+import type { UploadInputPurpose } from './uploadInputPurpose';
 
 export interface UploadInput {
+  purpose: UploadInputPurpose;
   /** @minimum 1 */
-  needId: number;
+  needId?: number;
   /**
      * @minLength 1
      * @maxLength 200

@@ -19,8 +19,7 @@ paths:
           description: Current account or null
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AccountSession"
+              schema: { $ref: "#/components/schemas/AccountSession" }
   /auth/signup:
     post:
       operationId: signUp
@@ -91,7 +90,18 @@ paths:
             schema: { $ref: "#/components/schemas/NeedInput" }
       responses:
         "201":
-          description: Need posted
+          description: Need posted (starts awaiting restaurant acceptance)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
+  /charity/needs/{id}/cancel:
+    post:
+      operationId: cancelNeed
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Need cancelled and capacity released
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IftarNeed" }
@@ -111,7 +121,7 @@ paths:
       operationId: listAvailableRestaurants
       responses:
         "200":
-          description: Restaurants with remaining capacity today
+          description: Restaurants with menu and remaining capacity today
           content:
             application/json:
               schema:
@@ -122,7 +132,7 @@ paths:
       operationId: getRestaurantDashboard
       responses:
         "200":
-          description: Kitchen and today's orders
+          description: Kitchen, menu options, and today's orders
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RestaurantDashboard" }
@@ -136,10 +146,48 @@ paths:
             schema: { $ref: "#/components/schemas/KitchenInput" }
       responses:
         "200":
-          description: Kitchen updated
+          description: Kitchen menu and capacity updated
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Kitchen" }
+  /restaurant/orders/{id}/accept:
+    post:
+      operationId: acceptOrder
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Order accepted and opened for donors
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
+  /restaurant/orders/{id}/decline:
+    post:
+      operationId: declineOrder
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeclineInput" }
+      responses:
+        "200":
+          description: Order declined and capacity released
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
+  /restaurant/orders/{id}/close-funding:
+    post:
+      operationId: closeFundingEarly
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Funding closed early and cooking started for funded meals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IftarNeed" }
   /restaurant/orders/{id}/cook:
     post:
       operationId: startCooking
@@ -195,7 +243,7 @@ paths:
   /needs:
     get:
       operationId: listNeeds
-      summary: Today's Cairo iftar needs
+      summary: Today's Cairo iftar needs visible to donors
       responses:
         "200":
           description: Today's needs
@@ -203,8 +251,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items:
-                  $ref: "#/components/schemas/IftarNeed"
+                items: { $ref: "#/components/schemas/IftarNeed" }
   /summary:
     get:
       operationId: getSummary
@@ -214,8 +261,7 @@ paths:
           description: Totals
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/Summary"
+              schema: { $ref: "#/components/schemas/Summary" }
   /donations:
     post:
       operationId: createDonation
@@ -224,21 +270,18 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/DonationInput"
+            schema: { $ref: "#/components/schemas/DonationInput" }
       responses:
         "201":
           description: Donation recorded
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/DonationReceipt"
+              schema: { $ref: "#/components/schemas/DonationReceipt" }
         "409":
-          description: Need changed or fully funded; refresh needs
+          description: Need changed, funding closed, or fully funded
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+              schema: { $ref: "#/components/schemas/ApiError" }
   /healthz:
     get:
       operationId: healthCheck
@@ -250,8 +293,7 @@ paths:
           description: Healthy
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/HealthStatus"
+              schema: { $ref: "#/components/schemas/HealthStatus" }
 components:
   schemas:
     ApiError:
@@ -259,30 +301,100 @@ components:
       required: [error]
       properties:
         error: { type: string }
+    MealOption:
+      type: object
+      required: [id, name, description, pricePerMeal, photoUrl]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: string }
+        pricePerMeal: { type: integer }
+        photoUrl: { type: [string, "null"] }
+    MealOptionInput:
+      type: object
+      required: [name, description, pricePerMeal]
+      properties:
+        id: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        description: { type: string, minLength: 3, maxLength: 300 }
+        pricePerMeal: { type: integer, minimum: 1, maximum: 100000 }
+        photoObjectPath: { type: [string, "null"], maxLength: 200 }
     IftarNeed:
       type: object
-      required: [id, charityName, neighborhood, description, logoInitial, restaurantName, mealDescription, pricePerMeal, dailyCapacity, date, mealsTarget, mealsFunded, deliveryPlace, deliveryTime, status]
+      required:
+        - id
+        - charityName
+        - neighborhood
+        - description
+        - logoInitial
+        - verified
+        - restaurantName
+        - mealOptionId
+        - mealName
+        - mealDescription
+        - pricePerMeal
+        - dailyCapacity
+        - date
+        - mealsTarget
+        - mealsFunded
+        - mealsToCook
+        - deliveryPlace
+        - deliveryTime
+        - deliveryTimeHhmm
+        - fundingClosesAt
+        - fundingClosed
+        - note
+        - status
+        - declineReason
+        - photoUrl
+        - trackingToken
+        - acceptedAt
+        - fundedAt
+        - fundingClosedAt
+        - cookingAt
+        - deliveredAt
+        - receivedAt
       properties:
         id: { type: integer }
         charityName: { type: string }
         neighborhood: { type: string }
         description: { type: string }
         logoInitial: { type: string }
+        verified: { type: boolean }
         restaurantName: { type: string }
+        mealOptionId: { type: [integer, "null"] }
+        mealName: { type: string }
         mealDescription: { type: string }
         pricePerMeal: { type: integer }
         dailyCapacity: { type: integer }
         date: { type: string }
         mealsTarget: { type: integer }
         mealsFunded: { type: integer }
+        mealsToCook: { type: [integer, "null"] }
         deliveryPlace: { type: string }
         deliveryTime: { type: string }
-        status: { type: string, enum: [open, fully funded, cooking, delivered] }
-        verified: { type: boolean }
+        deliveryTimeHhmm: { type: string }
+        fundingClosesAt: { type: string }
+        fundingClosed: { type: boolean }
         note: { type: string }
+        status:
+          type: string
+          enum:
+            - awaiting restaurant
+            - open
+            - fully funded
+            - ready to cook
+            - cooking
+            - delivered
+            - declined
+            - cancelled
+            - not funded
+        declineReason: { type: [string, "null"] }
         photoUrl: { type: [string, "null"] }
         trackingToken: { type: string }
+        acceptedAt: { type: [string, "null"] }
         fundedAt: { type: [string, "null"] }
+        fundingClosedAt: { type: [string, "null"] }
         cookingAt: { type: [string, "null"] }
         deliveredAt: { type: [string, "null"] }
         receivedAt: { type: [string, "null"] }
@@ -305,7 +417,7 @@ components:
         requestId: { type: string, minLength: 10, maxLength: 80 }
     DonationReceipt:
       type: object
-      required: [id, needId, meals, amount, anonymous, createdAt, charityName, restaurantName]
+      required: [id, needId, meals, amount, anonymous, createdAt, charityName, restaurantName, trackingToken]
       properties:
         id: { type: integer }
         needId: { type: integer }
@@ -365,32 +477,42 @@ components:
         ok: { type: boolean }
     KitchenInput:
       type: object
-      required: [mealDescription, pricePerMeal, dailyCapacity]
+      required: [dailyCapacity, meals]
       properties:
-        mealDescription: { type: string, minLength: 3, maxLength: 500 }
-        pricePerMeal: { type: integer, minimum: 1, maximum: 100000 }
         dailyCapacity: { type: integer, minimum: 1, maximum: 10000 }
+        meals:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { $ref: "#/components/schemas/MealOptionInput" }
     Kitchen:
       type: object
-      required: [id, name, neighborhood, mealDescription, pricePerMeal, dailyCapacity, booked, remainingCapacity]
+      required: [id, name, neighborhood, dailyCapacity, booked, remainingCapacity, meals, minPrice]
       properties:
         id: { type: integer }
         name: { type: string }
         neighborhood: { type: string }
-        mealDescription: { type: string }
-        pricePerMeal: { type: integer }
         dailyCapacity: { type: integer }
         booked: { type: integer }
         remainingCapacity: { type: integer }
+        minPrice: { type: [integer, "null"] }
+        meals:
+          type: array
+          items: { $ref: "#/components/schemas/MealOption" }
     NeedInput:
       type: object
-      required: [restaurantId, meals, deliveryPlace, deliveryTime, note]
+      required: [restaurantId, mealOptionId, meals, deliveryPlace, deliveryTime, note]
       properties:
         restaurantId: { type: integer, minimum: 1 }
+        mealOptionId: { type: integer, minimum: 1 }
         meals: { type: integer, minimum: 1, maximum: 10000 }
         deliveryPlace: { type: string, minLength: 3, maxLength: 200 }
-        deliveryTime: { type: string, pattern: "^(0[0-9]|1[0-6]):[0-5][0-9]$" }
+        deliveryTime: { type: string, pattern: "^(0[2-9]|1[0-9]|2[0-3]):[0-5][0-9]$" }
         note: { type: string, maxLength: 500 }
+    DeclineInput:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 300 }
     CharityDashboard:
       type: object
       required: [account, needs]
@@ -415,8 +537,9 @@ components:
         objectPath: { type: string, minLength: 10, maxLength: 200 }
     UploadInput:
       type: object
-      required: [needId, name, size, contentType]
+      required: [purpose, name, size, contentType]
       properties:
+        purpose: { type: string, enum: [delivery, meal] }
         needId: { type: integer, minimum: 1 }
         name: { type: string, minLength: 1, maxLength: 200 }
         size: { type: integer, minimum: 1, maximum: 5242880 }
@@ -430,8 +553,5 @@ components:
     HealthStatus:
       type: object
       properties:
-        status:
-          type: string
-      required:
-        - status
-
+        status: { type: string }
+      required: [status]

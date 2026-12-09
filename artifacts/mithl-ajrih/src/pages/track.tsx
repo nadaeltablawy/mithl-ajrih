@@ -2,7 +2,7 @@ import { Link, useParams } from "wouter";
 import { Check, MapPin, Clock, ChefHat } from "lucide-react";
 import { useTrackIftar, getTrackIftarQueryKey } from "@workspace/api-client-react";
 import { NightPanel, ErrorNote, Skel, VerifiedBadge } from "@/components/portal";
-import { errorStatus } from "@/lib/app";
+import { egp, errorStatus } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString("en-EG", { hour: "numeric", minute: "2-digit" }) : null;
@@ -23,10 +23,14 @@ export default function Track() {
     return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message="We couldn't load this iftar right now." onRetry={() => q.refetch()} /></div>;
   }
   const n = q.data;
-  const funded = n.mealsFunded >= n.mealsTarget;
+  const stopped = n.status === "declined" || n.status === "cancelled";
+  const accepted = !!n.acceptedAt || (n.status !== "awaiting restaurant" && !stopped);
+  const funded = ["fully funded", "ready to cook", "cooking", "delivered"].includes(n.status);
+  const cookN = n.mealsToCook ?? n.mealsFunded;
   const steps = [
-    { key: "funded", title: funded ? "Funded" : "Awaiting funding", done: funded, at: n.fundedAt, body: funded ? "Every meal is paid for by donors." : `${n.mealsFunded} of ${n.mealsTarget} meals funded so far.` },
-    { key: "cooking", title: "Cooking", done: !!n.cookingAt || n.status === "cooking" || n.status === "delivered", at: n.cookingAt, body: n.restaurantName + " is preparing the meals." },
+    { key: "accepted", title: n.status === "declined" ? "Declined by restaurant" : n.status === "cancelled" ? "Cancelled by charity" : accepted ? "Accepted by restaurant" : "Awaiting restaurant", done: accepted, at: n.acceptedAt, body: n.status === "declined" ? (n.declineReason || "The kitchen couldn't take this order.") : n.status === "cancelled" ? "The charity withdrew this need." : n.restaurantName + (accepted ? " confirmed the order." : " is reviewing the order.") },
+    { key: "funded", title: "Funded", done: funded, at: n.fundedAt ?? n.fundingClosedAt, body: `${n.mealsFunded} of ${n.mealsTarget} meals funded` + (n.status === "not funded" ? ". Funding closed before any meals were funded." : funded && n.mealsFunded < n.mealsTarget ? " — funding closed, cooking what's funded." : ".") },
+    { key: "cooking", title: "Cooking", done: !!n.cookingAt || n.status === "cooking" || n.status === "delivered", at: n.cookingAt, body: n.restaurantName + " is preparing " + (n.mealsToCook != null || funded ? cookN + " meals." : "the meals.") },
     { key: "delivered", title: "Delivered", done: !!n.deliveredAt || n.status === "delivered", at: n.deliveredAt, body: "Meals handed over at " + n.deliveryPlace + "." },
     { key: "received", title: "Received by charity", done: !!n.receivedAt, at: n.receivedAt, body: n.charityName + " confirmed the meals arrived." },
   ];
@@ -40,7 +44,7 @@ export default function Track() {
           <h1 className="mt-2 text-3xl font-semibold tracking-tight" data-testid="text-track-charity">{n.charityName}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#FAF6EE]/70"><span>{n.neighborhood}</span>{n.verified && <VerifiedBadge verified small />}</div>
           <div className="mt-5 grid gap-1.5 text-sm text-[#FAF6EE]/80">
-            <span className="flex gap-2"><ChefHat className="h-4 w-4 text-[#C9A227]" />{n.restaurantName} · {n.mealsTarget} meals</span>
+            <span className="flex gap-2" data-testid="text-track-meal"><ChefHat className="h-4 w-4 text-[#C9A227]" />{n.mealName} · {egp(n.pricePerMeal)} · {n.restaurantName}</span>
             <span className="flex gap-2"><MapPin className="h-4 w-4 text-[#C9A227]" />{n.deliveryPlace}</span>
             <span className="flex gap-2"><Clock className="h-4 w-4 text-[#C9A227]" />{n.deliveryTime}</span>
           </div>

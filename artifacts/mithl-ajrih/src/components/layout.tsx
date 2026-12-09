@@ -18,7 +18,7 @@ export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
   );
 }
 
-const roles = [
+const publicRoles = [
   { href: "/", label: "Give iftar", id: "donor" },
   { href: "/charity", label: "For charities", id: "charity" },
   { href: "/restaurant", label: "For restaurants", id: "restaurant" },
@@ -51,6 +51,10 @@ function AuthButton() {
 export function Layout({ children }: { children: ReactNode }) {
   const [loc] = useLocation();
   const active = activeRole(loc);
+  const s = useSession();
+  const roles = s.account
+    ? [{ href: "/", label: "Give iftar", id: "donor" }, { href: s.account.role === "charity" ? "/charity" : "/restaurant", label: "My dashboard", id: s.account.role }]
+    : publicRoles;
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background">
       <header className="night-sky border-b border-[#C9A227]/20 sticky top-0 z-30">

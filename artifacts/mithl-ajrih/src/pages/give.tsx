@@ -71,8 +71,8 @@ export default function Give() {
     </div>
   );
 
-  if (needs.isError || !need || remaining === 0 || need.status !== "open") {
-    const msg = needs.isError ? "We couldn't load this need." : !need ? "We couldn't find this iftar need." : "This need is fully funded — الحمد لله";
+  if (needs.isError || !need || remaining === 0 || need.status !== "open" || need.fundingClosed) {
+    const msg = needs.isError ? "We couldn't load this need." : !need ? "We couldn't find this iftar need." : (remaining === 0 || need.status === "fully funded") ? "This need is fully funded — الحمد لله" : "Funding for this iftar has closed";
     return (
       <div className="mx-auto max-w-lg px-5 py-20 text-center rise">
         <p className="text-xl font-semibold" data-testid="text-give-unavailable">{msg}</p>
@@ -98,12 +98,14 @@ export default function Give() {
           <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#C9A227] text-lg font-semibold text-[#0F1B2D]">{need.logoInitial}</span>
           <div className="min-w-0">
             <p className="font-semibold" data-testid="text-give-charity">{need.charityName}</p>
-            <p className="text-sm text-[#FAF6EE]/60">{need.neighborhood} · cooked by {need.restaurantName}</p>
+            <p className="text-sm text-[#FAF6EE]/60">{need.neighborhood}</p>
           </div>
         </div>
-        <div className="mt-4 grid gap-1.5 text-xs text-[#FAF6EE]/70">
+        <p className="mt-4 text-sm font-medium text-[#C9A227]" data-testid="text-give-meal">{need.mealName} · {egp(need.pricePerMeal)} · {need.restaurantName}</p>
+        {need.mealDescription && <p className="mt-1 text-xs text-[#FAF6EE]/60">{need.mealDescription}</p>}
+        <div className="mt-3 grid gap-1.5 text-xs text-[#FAF6EE]/70">
           <p className="flex gap-2"><MapPin className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryPlace}</p>
-          <p className="flex gap-2"><Clock className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryTime}</p>
+          <p className="flex gap-2"><Clock className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryTime} · funding closes at {need.fundingClosesAt}</p>
         </div>
       </div>
 
@@ -177,7 +179,7 @@ export default function Give() {
             <h1 className="mt-6 text-xl font-semibold">Pay</h1>
             <dl className="mt-4 divide-y divide-[#C9A227]/20 text-sm">
               <div className="flex justify-between py-3"><dt className="text-muted-foreground">Meals</dt><dd className="font-medium tabular-nums">{meals} × {egp(need.pricePerMeal)}</dd></div>
-              <div className="flex justify-between py-3"><dt className="text-muted-foreground">Restaurant</dt><dd className="font-medium">{need.restaurantName}</dd></div>
+              <div className="flex justify-between py-3"><dt className="text-muted-foreground">Restaurant</dt><dd className="font-medium text-right">{need.mealName} · {need.restaurantName}</dd></div>
               <div className="flex justify-between py-3"><dt className="text-muted-foreground">From</dt><dd className="font-medium">{anonymous ? "Anonymous" : name.trim() || "Anonymous"}</dd></div>
               <div className="flex justify-between py-4"><dt className="font-semibold">Total</dt><dd className="text-2xl font-semibold tabular-nums" data-testid="text-pay-total">{egp(total)}</dd></div>
             </dl>

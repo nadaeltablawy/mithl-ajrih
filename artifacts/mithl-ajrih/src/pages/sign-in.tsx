@@ -35,7 +35,7 @@ export default function SignIn() {
       {s.account && (
         <div className="mb-6 rounded-2xl bg-[#F3ECDD] px-4 py-3 text-sm" data-testid="text-already-signed-in">
           Signed in as <span className="font-semibold">{s.account.organizationName}</span>.{" "}
-          <Link href={dashboardFor(s.account)} data-testid="link-current-dashboard" className="font-semibold text-[#8A6C0E] underline-offset-2 hover:underline">Open dashboard</Link>
+          <Link href={dashboardFor(s.account)} data-testid="link-current-dashboard" className="font-semibold text-[#8A6C0E] underline-offset-2 hover:underline">Go to my {s.account.role} dashboard</Link>
         </div>
       )}
       <p className="text-xs uppercase tracking-[0.22em] font-semibold text-[#8A6C0E]">Instant demo</p>

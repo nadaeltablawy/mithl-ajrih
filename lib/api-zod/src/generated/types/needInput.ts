@@ -9,6 +9,8 @@
 export interface NeedInput {
   /** @minimum 1 */
   restaurantId: number;
+  /** @minimum 1 */
+  mealOptionId: number;
   /**
      * @minimum 1
      * @maximum 10000
@@ -19,7 +21,7 @@ export interface NeedInput {
      * @maxLength 200
      */
   deliveryPlace: string;
-  /** @pattern ^(0[0-9]|1[0-6]):[0-5][0-9]$ */
+  /** @pattern ^(0[2-9]|1[0-9]|2[0-3]):[0-5][0-9]$ */
   deliveryTime: string;
   /** @maxLength 500 */
   note: string;

@@ -70,11 +70,15 @@ export async function createSession(res: Response, accountId: number): Promise<v
   });
 }
 
-export async function clearSession(req: Request, res: Response): Promise<void> {
+export async function deleteSessionRow(req: Request): Promise<void> {
   const token = typeof req.cookies?.[SESSION_COOKIE] === "string" ? req.cookies[SESSION_COOKIE] : null;
   if (token) {
     await pool.query(`DELETE FROM sessions WHERE token_hash = $1`, [hashToken(token)]);
   }
+}
+
+export async function clearSession(req: Request, res: Response): Promise<void> {
+  await deleteSessionRow(req);
   res.clearCookie(SESSION_COOKIE, {
     httpOnly: true,
     sameSite: "lax",

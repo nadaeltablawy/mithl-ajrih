@@ -4,11 +4,13 @@ import type { IftarNeed } from "@workspace/api-client-react";
 import { egp } from "@/lib/app";
 import { VerifiedBadge } from "./portal";
 
-const statusLabel: Record<string, string> = { open: "Open", "fully funded": "Fully funded", cooking: "Cooking", delivered: "Delivered" };
+const statusLabel: Record<string, string> = { open: "Open", "fully funded": "Fully funded", "ready to cook": "Ready to cook", cooking: "Cooking", delivered: "Delivered", "not funded": "Not funded" };
 
 export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
   const pct = Math.min(100, Math.round((need.mealsFunded / Math.max(1, need.mealsTarget)) * 100));
-  const full = need.status !== "open" || need.mealsFunded >= need.mealsTarget;
+  const fullyFunded = need.mealsFunded >= need.mealsTarget || need.status === "fully funded";
+  const closed = need.status !== "open" || need.fundingClosed;
+  const full = closed || fullyFunded;
   const left = Math.max(0, need.mealsTarget - need.mealsFunded);
   return (
     <article data-testid={"card-need-" + need.id} style={{ animationDelay: index * 90 + "ms" }}
@@ -26,9 +28,9 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
         </div>
       </div>
       <dl className="mt-5 grid gap-2.5 text-sm">
-        <div className="flex gap-2.5"><ChefHat className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd><span className="font-medium">{need.restaurantName}</span><span className="text-muted-foreground"> · {egp(need.pricePerMeal)} / meal</span></dd></div>
+        <div className="flex gap-2.5"><ChefHat className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd><span className="font-medium" data-testid={"text-meal-" + need.id}>{need.mealName}</span><span className="text-muted-foreground"> · {egp(need.pricePerMeal)} · {need.restaurantName}</span></dd></div>
         <div className="flex gap-2.5"><MapPin className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryPlace}</dd></div>
-        <div className="flex gap-2.5"><Clock className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryTime}</dd></div>
+        <div className="flex gap-2.5"><Clock className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryTime}<span className="block text-xs text-muted-foreground" data-testid={"text-closes-" + need.id}>Funding closes at {need.fundingClosesAt}</span></dd></div>
       </dl>
       <div className="mt-6">
         <div className="h-2.5 overflow-hidden rounded-full bg-[#EFE6D2]" role="progressbar" aria-valuenow={need.mealsFunded} aria-valuemin={0} aria-valuemax={need.mealsTarget}>
@@ -42,9 +44,9 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
       <div className="mt-6">
         {full ? (
           <div className="flex items-center justify-between gap-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"status-funded-" + need.id}>
+            {fullyFunded ? <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"status-funded-" + need.id}>
               <Check className="h-4 w-4" /> Fully funded — <span dir="rtl" lang="ar" className="font-amiri text-base">الحمد لله</span>
-            </p>
+            </p> : <p className="text-sm font-semibold text-muted-foreground" data-testid={"status-closed-" + need.id}>Funding closed</p>}
             <button disabled data-testid={"button-give-" + need.id} className="rounded-full bg-[#E8DFC9] px-5 py-2.5 text-sm font-semibold text-[#1C2433]/45 cursor-not-allowed">Give iftar</button>
           </div>
         ) : (

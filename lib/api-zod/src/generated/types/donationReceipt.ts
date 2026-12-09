@@ -15,5 +15,5 @@ export interface DonationReceipt {
   createdAt: string;
   charityName: string;
   restaurantName: string;
-  trackingToken?: string;
+  trackingToken: string;
 }

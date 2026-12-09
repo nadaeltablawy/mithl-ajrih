@@ -38,7 +38,21 @@ A mobile-first Ramadan giving demo: donors fund today's iftar meals for fictiona
 
 ## Product
 
-Today's iftar needs and totals, meal selection, optional donor names/anonymity, demo payment confirmation, thank-you receipts and sharing, About, and charity/restaurant role placeholders.
+Mobile-first Ramadan iftar giving app connecting Cairo donors, charities, and partner restaurants:
+- **Donor flow (no sign-in):** Browse today's verified, restaurant-accepted iftar needs with meal options, prices, and 2-hour funding cutoffs; fund meals in 3 taps (demo payment only); track an iftar across a 5-step public timeline (Accepted by restaurant → Funded → Cooking → Delivered with photo → Received by charity).
+- **Charity accounts:** Sign up/sign in (demo auto-verified with Verified badge), view My needs first, post today's iftar needs by picking a restaurant (with neighborhood-based suggestion) and one of its meal options, cancel awaiting or zero-donation needs, and confirm delivery receipt.
+- **Restaurant accounts:** Two-step sign-up including 1–3 iftar meal options (name, description, EGP price, optional photo) and one daily kitchen capacity; edit menu and capacity anytime in My kitchen; accept or decline New requests; close funding early to cook funded meals; start cooking Fully funded or Ready to cook orders; mark delivered with a persistent proof-of-delivery photo in App Storage.
+
+### Need statuses
+- `awaiting restaurant` — Newly posted by a charity; hidden from donors; counts toward restaurant capacity; charity can cancel; restaurant can Accept or Decline.
+- `open` — Accepted by the restaurant and visible to donors until fully funded or 2 hours before delivery (Cairo time); counts toward capacity; charity can cancel while 0 meals are funded; restaurant can close funding early once ≥ 1 meal is funded.
+- `fully funded` — All target meals funded; ready for restaurant to Start cooking.
+- `ready to cook` — Funding cutoff passed with partial funding (> 0 meals); `mealsToCook` equals funded meals; ready for restaurant to Start cooking.
+- `cooking` — Restaurant is preparing `mealsToCook` meals; can Mark delivered with a photo upload.
+- `delivered` — Delivery photo saved in App Storage; charity can Confirm received (sets `receivedAt`).
+- `declined` — Restaurant declined the request (with optional reason); capacity released.
+- `cancelled` — Charity cancelled before any donations; capacity released.
+- `not funded` — Funding cutoff passed with 0 donations; capacity released.
 
 ## User preferences
 

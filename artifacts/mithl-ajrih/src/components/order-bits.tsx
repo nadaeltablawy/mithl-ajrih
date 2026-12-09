@@ -2,12 +2,15 @@ import type { IftarNeed } from "@workspace/api-client-react";
 
 export function needStage(n: IftarNeed) {
   if (n.receivedAt) return "Received";
-  return ({ open: "Open", "fully funded": "Fully funded", cooking: "Cooking", delivered: "Delivered" } as Record<string, string>)[n.status] ?? n.status;
+  return ({ "awaiting restaurant": "Awaiting restaurant", open: "Open", "fully funded": "Fully funded", "ready to cook": "Ready to cook", cooking: "Cooking", delivered: "Delivered", declined: "Declined", cancelled: "Cancelled", "not funded": "Not funded" } as Record<string, string>)[n.status] ?? n.status;
 }
 export function StagePill({ need }: { need: IftarNeed }) {
   const st = needStage(need);
   const dark = st === "Cooking" || st === "Delivered" || st === "Received";
-  return <span data-testid={"status-need-" + need.id} className={"shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider " + (dark ? "bg-[#0F1B2D] text-[#C9A227]" : st === "Open" ? "border border-[#C9A227]/50 text-[#8A6C0E]" : "bg-[#C9A227] text-[#0F1B2D]")}>{st}</span>;
+  const muted = st === "Declined" || st === "Cancelled" || st === "Not funded";
+  const dashed = st === "Awaiting restaurant";
+  const cls = dark ? "bg-[#0F1B2D] text-[#C9A227]" : muted ? "bg-[#E8DFC9] text-[#1C2433]/60" : dashed ? "border border-dashed border-[#C9A227] text-[#8A6C0E] bg-[#FBF5E4]" : st === "Open" ? "border border-[#C9A227]/50 text-[#8A6C0E]" : "bg-[#C9A227] text-[#0F1B2D]";
+  return <span data-testid={"status-need-" + need.id} className={"shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider " + cls}>{st}</span>;
 }
 export function Progress({ need }: { need: IftarNeed }) {
   const pct = Math.min(100, Math.round((need.mealsFunded / Math.max(1, need.mealsTarget)) * 100));

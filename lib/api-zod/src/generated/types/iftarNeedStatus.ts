@@ -10,8 +10,13 @@ export type IftarNeedStatus = typeof IftarNeedStatus[keyof typeof IftarNeedStatu
 
 
 export const IftarNeedStatus = {
+  awaiting_restaurant: 'awaiting restaurant',
   open: 'open',
   fully_funded: 'fully funded',
+  ready_to_cook: 'ready to cook',
   cooking: 'cooking',
   delivered: 'delivered',
+  declined: 'declined',
+  cancelled: 'cancelled',
+  not_funded: 'not funded',
 } as const;

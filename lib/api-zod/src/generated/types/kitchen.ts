@@ -5,14 +5,16 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { MealOption } from './mealOption';
 
 export interface Kitchen {
   id: number;
   name: string;
   neighborhood: string;
-  mealDescription: string;
-  pricePerMeal: number;
   dailyCapacity: number;
   booked: number;
   remainingCapacity: number;
+  /** @nullable */
+  minPrice: number | null;
+  meals: MealOption[];
 }

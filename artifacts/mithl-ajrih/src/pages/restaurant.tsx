@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, MapPin, Clock, Flame, Camera, ArrowUpRight, ClipboardList, Save } from "lucide-react";
+import { Loader2, MapPin, Clock, Flame, Camera, ArrowUpRight, ClipboardList, Save, Check, X, Inbox, Lock } from "lucide-react";
 import {
   useGetRestaurantDashboard, getGetRestaurantDashboardQueryKey, getGetAccountQueryKey, getListAvailableRestaurantsQueryKey, getListNeedsQueryKey,
-  updateKitchen, startCooking, markDelivered, requestUploadUrl, type IftarNeed, type Kitchen, type UploadInputContentType,
+  updateKitchen, acceptOrder, declineOrder, closeFundingEarly, startCooking, markDelivered, requestUploadUrl,
+  type IftarNeed, type Kitchen, type UploadInputContentType,
 } from "@workspace/api-client-react";
-import { RoleGate, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton } from "@/components/portal";
+import { RoleGate, Field, TextInput, ErrorNote, DashboardSkeleton } from "@/components/portal";
 import { StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
+import { MenuEditor, blankMeal, draftFrom, toInputs, type MealDraft } from "@/components/menu-editor";
 import { errorMessage, errorStatus } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -16,6 +18,8 @@ export default function RestaurantPage() {
   usePageMeta("Restaurant dashboard", "Manage your iftar kitchen and today's donor-funded orders.");
   return <RoleGate role="restaurant"><Dashboard /></RoleGate>;
 }
+
+const ACTIVE = ["open", "fully funded", "ready to cook", "cooking", "delivered"];
 
 function Dashboard() {
   const qc = useQueryClient();
@@ -25,8 +29,11 @@ function Dashboard() {
   if (dash.isError || !dash.data) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message={errorMessage(dash.error)} onRetry={() => dash.refetch()} /></div>;
   const { account, kitchen, orders } = dash.data;
   const pct = Math.min(100, Math.round((kitchen.booked / Math.max(1, kitchen.dailyCapacity)) * 100));
+  const requests = orders.filter((o) => o.status === "awaiting restaurant");
+  const active = orders.filter((o) => ACTIVE.includes(o.status));
+  const past = orders.filter((o) => !ACTIVE.includes(o.status) && o.status !== "awaiting restaurant");
   return (
-    <div>
+    <div className="overflow-x-clip">
       <section className="night-sky text-[#FAF6EE]">
         <div className="mx-auto max-w-5xl px-5 py-10 rise">
           <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Restaurant dashboard · {account.neighborhood}</p>
@@ -35,20 +42,42 @@ function Dashboard() {
           <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-1000" style={{ width: pct + "%" }} /></div>
         </div>
       </section>
-      <div className="mx-auto max-w-5xl px-5 py-10 grid gap-8 md:grid-cols-[1fr_1.2fr] items-start">
+      <div className="mx-auto max-w-5xl px-5 py-10 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start">
         <KitchenForm kitchen={kitchen} />
-        <section>
-          <h2 className="text-xl font-semibold">Today's orders</h2>
-          <div className="mt-4 space-y-4">
-            {orders.length === 0 ? (
-              <div className="rounded-[26px] border border-dashed border-[#C9A227]/50 bg-[#FBF5E4] p-8 text-center" data-testid="empty-orders">
-                <ClipboardList className="mx-auto h-8 w-8 text-[#9A7B14]" />
-                <p className="mt-3 font-semibold">No orders yet today</p>
-                <p className="mt-1 text-sm text-muted-foreground">{kitchen.mealDescription ? "When a charity books your kitchen, the order lands here." : "Save your kitchen settings so charities can book you."}</p>
+        <div className="min-w-0 space-y-10">
+          <section>
+            <h2 className="flex items-center gap-2 text-xl font-semibold">New requests {requests.length > 0 && <span className="rounded-full bg-[#C9A227] px-2 py-0.5 text-xs text-[#0F1B2D] tabular-nums">{requests.length}</span>}</h2>
+            <div className="mt-4 space-y-4">
+              {requests.length === 0 ? (
+                <div className="rounded-[22px] border border-dashed border-[#C9A227]/40 px-5 py-6 text-sm text-muted-foreground flex items-center gap-3" data-testid="empty-requests"><Inbox className="h-5 w-5 text-[#9A7B14]" /> No requests waiting. Charities' bookings land here first.</div>
+              ) : requests.map((o, i) => <RequestRow key={o.id} order={o} index={i} />)}
+            </div>
+          </section>
+          <section>
+            <h2 className="text-xl font-semibold">Today's orders</h2>
+            <div className="mt-4 space-y-4">
+              {active.length === 0 ? (
+                <div className="rounded-[26px] border border-dashed border-[#C9A227]/50 bg-[#FBF5E4] p-8 text-center" data-testid="empty-orders">
+                  <ClipboardList className="mx-auto h-8 w-8 text-[#9A7B14]" />
+                  <p className="mt-3 font-semibold">No accepted orders yet</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{kitchen.meals.length ? "Accept a request and donors can start funding it." : "Save at least one meal option so charities can book you."}</p>
+                </div>
+              ) : active.map((o, i) => <OrderRow key={o.id} order={o} index={i} />)}
+            </div>
+          </section>
+          {past.length > 0 && (
+            <section className="opacity-70">
+              <h2 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Declined, cancelled & not funded</h2>
+              <div className="mt-3 space-y-2">
+                {past.map((o) => (
+                  <div key={o.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#C9A227]/20 px-4 py-3 text-sm" data-testid={"card-past-" + o.id}>
+                    <span className="min-w-0 truncate">{o.charityName} · {o.mealName} · {o.mealsTarget} meals</span><StagePill need={o} />
+                  </div>
+                ))}
               </div>
-            ) : orders.map((o, i) => <OrderRow key={o.id} order={o} index={i} />)}
-          </div>
-        </section>
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -56,65 +85,121 @@ function Dashboard() {
 
 function KitchenForm({ kitchen }: { kitchen: Kitchen }) {
   const qc = useQueryClient();
-  const [desc, setDesc] = useState(kitchen.mealDescription);
-  const [price, setPrice] = useState(String(kitchen.pricePerMeal));
-  const [cap, setCap] = useState(String(kitchen.dailyCapacity));
+  const [menu, setMenu] = useState<MealDraft[]>(() => kitchen.meals.length ? kitchen.meals.map(draftFrom) : [blankMeal()]);
+  const [cap, setCap] = useState(String(kitchen.dailyCapacity || 100));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState(false);
-  const unset = !kitchen.mealDescription;
+  const c = Math.floor(Number(cap));
+  const capErr = c > 0 && c < kitchen.booked ? `You already have ${kitchen.booked} meals committed today. Capacity can't go below that.` : "";
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (busy) return; setOk(false);
-    const p = Math.floor(Number(price)), c = Math.floor(Number(cap));
-    if (desc.trim().length < 3) return setErr("Describe your iftar meal (at least 3 characters).");
-    if (!(p >= 1 && p <= 100000)) return setErr("Price must be between 1 and 100,000 EGP.");
+    const meals = toInputs(menu);
+    if (typeof meals === "string") return setErr(meals);
     if (!(c >= 1 && c <= 10000)) return setErr("Capacity must be between 1 and 10,000 meals.");
+    if (capErr) return setErr(capErr);
     setBusy(true); setErr("");
     try {
-      const k = await updateKitchen({ mealDescription: desc.trim(), pricePerMeal: p, dailyCapacity: c });
+      const k = await updateKitchen({ dailyCapacity: c, meals });
       qc.setQueryData(getGetRestaurantDashboardQueryKey(), (old: { kitchen: Kitchen } | undefined) => old ? { ...old, kitchen: k } : old);
+      setMenu(k.meals.length ? k.meals.map(draftFrom) : [blankMeal()]);
       qc.invalidateQueries({ queryKey: getListAvailableRestaurantsQueryKey() });
       setOk(true);
     } catch (e2) { setErr(errorMessage(e2)); } finally { setBusy(false); }
   };
   return (
-    <form onSubmit={submit} noValidate className="rise rounded-[26px] border border-[#C9A227]/40 bg-card p-6 shadow-[var(--shadow-md)] space-y-4 md:sticky md:top-28">
+    <form onSubmit={submit} noValidate className="rise min-w-0 w-full rounded-[26px] border border-[#C9A227]/40 bg-card p-5 sm:p-6 shadow-[var(--shadow-md)] space-y-4 md:sticky md:top-28 md:max-h-[calc(100dvh-8rem)] md:overflow-y-auto">
       <div>
         <h2 className="text-xl font-semibold">My kitchen</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Price changes apply to future needs only. Posted needs keep their price.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Up to 3 iftar meals. Price changes apply to future needs only.</p>
       </div>
-      {unset && <p className="rounded-2xl border border-dashed border-[#C9A227]/60 bg-[#FBF5E4] px-4 py-3 text-sm" data-testid="text-kitchen-unset">Save your kitchen once so charities can choose you.</p>}
-      <Field label="Iftar meal"><TextArea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Ful, taameya, rice, salad, dates and a juice" maxLength={500} data-testid="input-meal-description" /></Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Price per meal (EGP)"><TextInput type="number" inputMode="numeric" min={1} value={price} onChange={(e) => setPrice(e.target.value)} data-testid="input-price" /></Field>
-        <Field label="Daily capacity"><TextInput type="number" inputMode="numeric" min={1} value={cap} onChange={(e) => setCap(e.target.value)} data-testid="input-capacity" /></Field>
-      </div>
+      {kitchen.meals.length === 0 && <p className="rounded-2xl border border-dashed border-[#C9A227]/60 bg-[#FBF5E4] px-4 py-3 text-sm" data-testid="text-kitchen-unset">Charities only see your kitchen once at least one meal and a daily capacity are saved.</p>}
+      <MenuEditor meals={menu} onChange={(m) => { setMenu(m); setOk(false); }} />
+      <Field label="Daily capacity (meals per day)" error={capErr || undefined} hint={"Booked today: " + kitchen.booked}>
+        <TextInput type="number" inputMode="numeric" min={Math.max(1, kitchen.booked)} value={cap} onChange={(e) => { setCap(e.target.value); setOk(false); }} data-testid="input-capacity" />
+      </Field>
       {err && <ErrorNote message={err} />}
       {ok && <p className="text-sm font-semibold text-[#8A6C0E]" data-testid="text-kitchen-saved">Kitchen saved.</p>}
-      <GoldButton type="submit" disabled={busy} className="w-full" data-testid="button-save-kitchen">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save kitchen</GoldButton>
+      <GoldButton type="submit" disabled={busy || !!capErr} className="w-full" data-testid="button-save-kitchen">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save kitchen</GoldButton>
     </form>
+  );
+}
+
+function useOrderPatch() {
+  const qc = useQueryClient();
+  const patch = (u: IftarNeed) => {
+    qc.setQueryData(getGetRestaurantDashboardQueryKey(), (old: { orders: IftarNeed[] } | undefined) => old ? { ...old, orders: old.orders.map((x) => x.id === u.id ? u : x) } : old);
+    qc.invalidateQueries({ queryKey: getGetRestaurantDashboardQueryKey() });
+    qc.invalidateQueries({ queryKey: getListNeedsQueryKey() });
+  };
+  const refresh = () => qc.invalidateQueries({ queryKey: getGetRestaurantDashboardQueryKey() });
+  return { patch, refresh };
+}
+
+function Meta({ order }: { order: IftarNeed }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="font-semibold">{order.charityName}</p><p className="text-xs text-muted-foreground">{order.neighborhood} · {order.mealName} · {order.pricePerMeal} EGP / meal</p></div>
+        <StagePill need={order} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{order.deliveryPlace}</span>
+        <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{order.deliveryTime}</span>
+      </div>
+      {order.note && <p className="mt-2 text-sm italic">{order.note}</p>}
+    </>
+  );
+}
+
+function RequestRow({ order, index }: { order: IftarNeed; index: number }) {
+  const { patch, refresh } = useOrderPatch();
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
+  const run = async (kind: string, fn: () => Promise<IftarNeed>) => {
+    if (busy) return; setBusy(kind); setErr("");
+    try { patch(await fn()); } catch (e) { setErr(errorMessage(e)); if (errorStatus(e) === 409) refresh(); } finally { setBusy(""); }
+  };
+  return (
+    <article className="rise rounded-[24px] border-2 border-[#C9A227]/60 bg-[#FFFDF8] p-5 shadow-[var(--shadow-md)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-request-" + order.id}>
+      <Meta order={order} />
+      <p className="mt-3 text-sm"><span className="text-2xl font-semibold tabular-nums">{order.mealsTarget}</span> <span className="text-muted-foreground">meals requested</span></p>
+      {declining ? (
+        <div className="mt-4 space-y-3">
+          <Field label="Reason (optional)" hint="Shared with the charity."><TextInput value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Fully booked for that time" data-testid={"input-decline-reason-" + order.id} /></Field>
+          <div className="flex gap-2">
+            <GhostButton type="button" onClick={() => setDeclining(false)} className="flex-1">Back</GhostButton>
+            <button type="button" onClick={() => run("decline", () => declineOrder(order.id, reason.trim() ? { reason: reason.trim() } : {}))} disabled={!!busy} data-testid={"button-confirm-decline-" + order.id}
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-destructive px-5 py-3 text-sm font-semibold text-[#FAF6EE] disabled:opacity-50">{busy === "decline" && <Loader2 className="h-4 w-4 animate-spin" />} Confirm decline</button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4 flex gap-2">
+          <GhostButton type="button" onClick={() => setDeclining(true)} disabled={!!busy} className="flex-1" data-testid={"button-decline-" + order.id}><X className="h-4 w-4" /> Decline</GhostButton>
+          <GoldButton type="button" onClick={() => run("accept", () => acceptOrder(order.id))} disabled={!!busy} className="flex-1" data-testid={"button-accept-" + order.id}>{busy === "accept" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Accept</GoldButton>
+        </div>
+      )}
+      {err && <div className="mt-3"><ErrorNote message={err} testId={"text-error-" + order.id} /></div>}
+    </article>
   );
 }
 
 const TYPES: UploadInputContentType[] = ["image/jpeg", "image/png", "image/webp"];
 
 function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
-  const qc = useQueryClient();
+  const { patch, refresh } = useOrderPatch();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const funded = order.mealsFunded >= order.mealsTarget;
+  const cookN = order.mealsToCook ?? order.mealsFunded;
 
-  const patch = (u: IftarNeed) => {
-    qc.setQueryData(getGetRestaurantDashboardQueryKey(), (old: { orders: IftarNeed[] } | undefined) => old ? { ...old, orders: old.orders.map((x) => x.id === u.id ? u : x) } : old);
-    qc.invalidateQueries({ queryKey: getListNeedsQueryKey() });
-  };
-  const fail = (e: unknown) => { setErr(errorMessage(e)); if (errorStatus(e) === 409) qc.invalidateQueries({ queryKey: getGetRestaurantDashboardQueryKey() }); };
-
-  const cook = async () => {
-    if (busy) return; setBusy("cook"); setErr("");
-    try { patch(await startCooking(order.id)); } catch (e) { fail(e); } finally { setBusy(""); }
+  const fail = (e: unknown) => { setErr(errorMessage(e)); if (errorStatus(e) === 409) refresh(); };
+  const run = async (kind: string, fn: () => Promise<IftarNeed>) => {
+    if (busy) return; setBusy(kind); setErr("");
+    try { patch(await fn()); } catch (e) { fail(e); } finally { setBusy(""); }
   };
   const pick = (f: File | undefined) => {
     setErr("");
@@ -127,7 +212,7 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
     if (busy || !file) return; setErr("");
     try {
       setBusy("Preparing upload");
-      const t = await requestUploadUrl({ needId: order.id, name: file.name.slice(0, 200) || "delivery", size: file.size, contentType: file.type as UploadInputContentType });
+      const t = await requestUploadUrl({ purpose: "delivery", needId: order.id, name: file.name.slice(0, 200) || "delivery", size: file.size, contentType: file.type as UploadInputContentType });
       setBusy("Uploading photo");
       const r = await fetch(t.uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
       if (!r.ok) throw new Error("upload");
@@ -141,25 +226,32 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
 
   return (
     <article className="rise rounded-[24px] border border-[#C9A227]/30 bg-card p-5 shadow-[var(--shadow)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-order-" + order.id}>
-      <div className="flex items-start justify-between gap-3">
-        <div><p className="font-semibold">{order.charityName}</p><p className="text-xs text-muted-foreground">{order.neighborhood} · {order.pricePerMeal} EGP / meal</p></div>
-        <StagePill need={order} />
-      </div>
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{order.deliveryPlace}</span>
-        <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{order.deliveryTime}</span>
-      </div>
-      {order.note && <p className="mt-2 text-sm italic">{order.note}</p>}
+      <Meta order={order} />
       <div className="mt-4"><Progress need={order} /></div>
       {order.photoUrl && <img src={order.photoUrl} alt="Delivery proof" loading="lazy" className="mt-4 max-h-52 w-full rounded-2xl object-cover border border-[#C9A227]/25" data-testid={"img-photo-" + order.id} />}
 
       <div className="mt-4 space-y-3">
-        {order.status === "open" && !funded && <p className="text-sm text-muted-foreground" data-testid={"text-waiting-" + order.id}>Waiting for donors. You can start once it's fully funded.</p>}
-        {(order.status === "fully funded" || (order.status === "open" && funded)) && (
-          <GoldButton onClick={cook} disabled={!!busy} className="w-full" data-testid={"button-start-cooking-" + order.id}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flame className="h-4 w-4" />} Start cooking</GoldButton>
+        {order.status === "open" && (
+          <>
+            <p className="text-sm text-muted-foreground" data-testid={"text-waiting-" + order.id}>Donors are funding. Funding closes at {order.fundingClosesAt}.</p>
+            {order.mealsFunded >= 1 && (
+              <GhostButton onClick={() => run("close", () => closeFundingEarly(order.id))} disabled={!!busy} className="w-full" data-testid={"button-close-funding-" + order.id}>
+                {busy === "close" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Close funding & cook {order.mealsFunded} funded meals
+              </GhostButton>
+            )}
+          </>
+        )}
+        {(order.status === "fully funded" || order.status === "ready to cook") && (
+          <>
+            <p className="text-sm font-medium" data-testid={"text-cook-count-" + order.id}>
+              {cookN < order.mealsTarget ? `${cookN} of ${order.mealsTarget} funded — cook ${cookN} meals` : `Cook ${cookN} meals`}
+            </p>
+            <GoldButton onClick={() => run("cook", () => startCooking(order.id))} disabled={!!busy} className="w-full" data-testid={"button-start-cooking-" + order.id}>{busy === "cook" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flame className="h-4 w-4" />} Start cooking</GoldButton>
+          </>
         )}
         {order.status === "cooking" && (
           <div className="rounded-2xl bg-[#FBF5E4] p-4 space-y-3">
+            <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"text-cooking-" + order.id}><Flame className="h-4 w-4" /> Cooking {cookN} meals</p>
             <p className="text-sm font-medium">Proof of delivery photo</p>
             <p className="text-xs text-muted-foreground">This photo is public on the donor's tracking page. Photograph the meals, not people. No faces, names or addresses.</p>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} data-testid={"input-photo-" + order.id} />
