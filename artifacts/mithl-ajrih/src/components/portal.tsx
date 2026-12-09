@@ -1,9 +1,9 @@
-import type { ReactNode, InputHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { useState, type ReactNode, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Link } from "wouter";
-import { BadgeCheck, Hourglass, RefreshCw, AlertCircle, ArrowRight } from "lucide-react";
-import type { AccountRole } from "@workspace/api-client-react";
+import { BadgeCheck, Hourglass, RefreshCw, AlertCircle, ArrowRight, LogOut, Loader2 } from "lucide-react";
+import { signOut, type AccountRole } from "@workspace/api-client-react";
 import { Crescent, Star } from "./crescent";
-import { useSession, dashboardFor } from "@/lib/session";
+import { useSession, useSessionSwap, dashboardFor } from "@/lib/session";
 import { errorStatus } from "@/lib/app";
 
 export function VerifiedBadge({ verified, small = false, testId }: { verified?: boolean; small?: boolean; testId?: string }) {
@@ -78,9 +78,11 @@ const roleCopy: Record<AccountRole, { eyebrow: string; title: string; arabic: st
   restaurant: { eyebrow: "For restaurants", title: "Cook iftar for your neighbors", arabic: "طعام الواحد يكفي الاثنين", body: "Set your iftar meal, price and daily capacity. Charities book you, donors fund the meals, and you cook only once an order is fully paid." },
 };
 
-/** Guards a role dashboard: friendly entry for logged-out visitors, clear redirect for the wrong role. */
+/** Guards a role dashboard: friendly entry for logged-out visitors, clear sign-out/redirect for the wrong role. */
 export function RoleGate({ role, children }: { role: AccountRole; children: ReactNode }) {
   const s = useSession();
+  const swap = useSessionSwap();
+  const [signingOut, setSigningOut] = useState(false);
   if (s.isLoading) return <DashboardSkeleton />;
   if (s.isError && errorStatus(s.error) !== 401) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message="We couldn't check your session." onRetry={() => s.refetch()} /></div>;
   const c = roleCopy[role];
@@ -94,15 +96,30 @@ export function RoleGate({ role, children }: { role: AccountRole; children: Reac
       <p className="mt-6 text-xs text-[#FAF6EE]/55">Just looking? The sign-in page has an instant demo {role} account.</p>
     </NightPanel>
   );
-  if (s.account.role !== role) return (
-    <NightPanel eyebrow={c.eyebrow} title={"This page is for " + role + " accounts"}>
-      <p>You're signed in as <span className="text-[#C9A227] font-medium">{s.account.organizationName}</span>, a {s.account.role}. Your own dashboard is one tap away.</p>
-      <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-        <Link href={dashboardFor(s.account)} data-testid="link-own-dashboard" className={goldLink}>Go to my dashboard <ArrowRight className="h-4 w-4" /></Link>
-        <Link href="/" data-testid="link-gate-home" className={ghostLink}>Today's needs</Link>
-      </div>
-    </NightPanel>
-  );
+  if (s.account.role !== role) {
+    const handleSignOut = async () => {
+      if (signingOut) return;
+      setSigningOut(true);
+      try {
+        await signOut();
+        swap(null);
+      } finally {
+        setSigningOut(false);
+      }
+    };
+    return (
+      <NightPanel eyebrow={c.eyebrow} title={"This page is for " + role + " accounts"}>
+        <p data-testid="text-wrong-role">You're signed in as a {s.account.role}. Sign out to use the {role} side.</p>
+        <p className="mt-2 text-xs text-[#FAF6EE]/60">Currently signed in as <span className="text-[#C9A227] font-medium">{s.account.organizationName}</span>.</p>
+        <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
+          <button type="button" onClick={handleSignOut} disabled={signingOut} data-testid="button-wrong-role-signout" className={goldLink + " disabled:opacity-50"}>
+            {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />} Sign out
+          </button>
+          <Link href={dashboardFor(s.account)} data-testid="link-own-dashboard" className={ghostLink}>Go to my dashboard <ArrowRight className="h-4 w-4" /></Link>
+        </div>
+      </NightPanel>
+    );
+  }
   return <>{children}</>;
 }
 

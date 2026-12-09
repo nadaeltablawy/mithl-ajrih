@@ -31,6 +31,11 @@ app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+app.use(["/api/auth", "/api/charity", "/api/restaurant"], (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 app.use("/api", router);
 
 app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
