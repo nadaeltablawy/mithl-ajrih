@@ -1,0 +1,192 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Check, ShieldCheck, Loader2, MapPin, Clock } from "lucide-react";
+import { useListNeeds, getListNeedsQueryKey, getGetSummaryQueryKey, useCreateDonation } from "@workspace/api-client-react";
+import { GoldButton, GhostButton } from "@/components/layout";
+import { egp, errorMessage, errorStatus, saveReceipt } from "@/lib/app";
+import { usePageMeta } from "@/hooks/use-page-meta";
+
+const QUICK = [1, 5, 10, 25];
+const STEPS = ["Meals", "Name", "Pay"];
+
+export default function Give() {
+  usePageMeta("Give iftar", "Choose how many iftar meals to fund, add your name or give anonymously, and confirm a demo payment.");
+  const params = useParams<{ id: string }>();
+  const id = Number(params.id);
+  const [, navigate] = useLocation();
+  const qc = useQueryClient();
+  const needs = useListNeeds({ query: { queryKey: getListNeedsQueryKey(), refetchInterval: 30000 } });
+  const need = needs.data?.find((n) => n.id === id);
+  const remaining = need ? Math.max(0, need.mealsTarget - need.mealsFunded) : 0;
+
+  const [step, setStep] = useState(0);
+  const [meals, setMeals] = useState(1);
+  const [custom, setCustom] = useState("");
+  const [capMsg, setCapMsg] = useState("");
+  const [name, setName] = useState("");
+  const [anonymous, setAnonymous] = useState(false);
+  const [error, setError] = useState("");
+  const requestId = useRef<string>(crypto.randomUUID());
+  const create = useCreateDonation();
+
+  const choose = (n: number) => {
+    if (!Number.isFinite(n) || n < 1) { setMeals(1); setCapMsg(""); return; }
+    const v = Math.floor(n);
+    if (v > remaining) { setMeals(remaining); setCapMsg("Only " + remaining + " meal" + (remaining === 1 ? "" : "s") + " left — you can complete this need!"); }
+    else { setMeals(v); setCapMsg(""); }
+  };
+
+  useEffect(() => { if (need && meals > remaining && remaining > 0) choose(meals); }, [remaining]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const go = (s: number) => { setStep(s); setError(""); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
+  const confirm = () => {
+    if (!need) return;
+    setError("");
+    const trimmed = name.trim();
+    create.mutate({ data: { needId: need.id, meals, anonymous, requestId: requestId.current, ...(!anonymous && trimmed ? { donorName: trimmed } : {}) } }, {
+      onSuccess: (receipt) => {
+        saveReceipt(receipt);
+        qc.invalidateQueries({ queryKey: getListNeedsQueryKey() });
+        qc.invalidateQueries({ queryKey: getGetSummaryQueryKey() });
+        requestId.current = crypto.randomUUID();
+        navigate("/thank-you");
+      },
+      onError: (e) => {
+        setError(errorMessage(e));
+        if (errorStatus(e) === 409) {
+          requestId.current = crypto.randomUUID();
+          qc.invalidateQueries({ queryKey: getListNeedsQueryKey() });
+          qc.invalidateQueries({ queryKey: getGetSummaryQueryKey() });
+          setStep(0);
+        }
+      },
+    });
+  };
+
+  if (needs.isLoading) return (
+    <div className="mx-auto max-w-lg px-5 py-12 space-y-4">
+      <div className="h-6 w-40 rounded bg-muted animate-pulse" /><div className="h-40 rounded-[26px] bg-muted animate-pulse" /><div className="h-64 rounded-[26px] bg-muted animate-pulse" />
+    </div>
+  );
+
+  if (needs.isError || !need || remaining === 0 || need.status !== "open") {
+    const msg = needs.isError ? "We couldn't load this need." : !need ? "We couldn't find this iftar need." : "This need is fully funded — الحمد لله";
+    return (
+      <div className="mx-auto max-w-lg px-5 py-20 text-center rise">
+        <p className="text-xl font-semibold" data-testid="text-give-unavailable">{msg}</p>
+        <p className="mt-2 text-sm text-muted-foreground">Other charities still need meals today.</p>
+        <div className="mt-8 flex justify-center gap-3">
+          {needs.isError && <GhostButton onClick={() => needs.refetch()} data-testid="button-retry-need">Try again</GhostButton>}
+          <Link href="/" data-testid="link-back-needs" className="inline-flex items-center rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const total = meals * need.pricePerMeal;
+
+  return (
+    <div className="mx-auto max-w-lg px-5 py-8 sm:py-12">
+      <button onClick={() => (step === 0 ? navigate("/") : go(step - 1))} data-testid="button-back" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+        <ArrowLeft className="h-4 w-4" /> {step === 0 ? "Today's needs" : "Back"}
+      </button>
+
+      <div className="mt-6 rounded-[26px] night-sky p-5 text-[#FAF6EE] border border-[#C9A227]/30">
+        <div className="flex items-center gap-4">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#C9A227] text-lg font-semibold text-[#0F1B2D]">{need.logoInitial}</span>
+          <div className="min-w-0">
+            <p className="font-semibold" data-testid="text-give-charity">{need.charityName}</p>
+            <p className="text-sm text-[#FAF6EE]/60">{need.neighborhood} · cooked by {need.restaurantName}</p>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-1.5 text-xs text-[#FAF6EE]/70">
+          <p className="flex gap-2"><MapPin className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryPlace}</p>
+          <p className="flex gap-2"><Clock className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryTime}</p>
+        </div>
+      </div>
+
+      <ol className="mt-8 flex items-center gap-2" aria-label="Steps">
+        {STEPS.map((s, i) => (
+          <li key={s} className="flex flex-1 items-center gap-2">
+            <span className={"grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold transition-all duration-300 " + (i < step ? "bg-[#C9A227] text-[#0F1B2D]" : i === step ? "bg-[#0F1B2D] text-[#C9A227] ring-4 ring-[#C9A227]/20" : "bg-muted text-muted-foreground")}>
+              {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
+            </span>
+            <span className={"text-xs font-medium " + (i === step ? "text-foreground" : "text-muted-foreground")}>{s}</span>
+            {i < 2 && <span className={"h-px flex-1 transition-colors duration-500 " + (i < step ? "bg-[#C9A227]" : "bg-border")} />}
+          </li>
+        ))}
+      </ol>
+
+      {error && (
+        <div role="alert" data-testid="text-donation-error" className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</div>
+      )}
+
+      <div key={step} className="rise mt-6 rounded-[26px] border border-[#C9A227]/30 bg-card p-6 shadow-[var(--shadow)]">
+        {step === 0 && (
+          <div>
+            <h1 className="text-xl font-semibold">How many meals?</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{egp(need.pricePerMeal)} per meal · {remaining} left today</p>
+            <div className="mt-6 grid grid-cols-4 gap-2.5">
+              {QUICK.map((q) => {
+                const active = meals === q && custom === "";
+                return (
+                  <button key={q} onClick={() => { setCustom(""); choose(q); }} data-testid={"button-meals-" + q}
+                    className={"rounded-2xl border py-4 text-lg font-semibold tabular-nums transition-all duration-200 active:scale-95 " + (active ? "border-[#C9A227] bg-[#0F1B2D] text-[#C9A227]" : "border-[#C9A227]/30 hover:border-[#C9A227] hover:bg-[#C9A227]/5")}>
+                    {q}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="mt-5 block text-sm font-medium" htmlFor="custom-meals">Or a custom number</label>
+            <input id="custom-meals" type="number" inputMode="numeric" min={1} max={remaining} value={custom} placeholder="e.g. 12" data-testid="input-custom-meals"
+              onChange={(e) => { const v = e.target.value; setCustom(v); if (v === "") { choose(1); return; } const n = Number(v); choose(n); if (n > remaining) setCustom(String(remaining)); }}
+              className="mt-2 w-full rounded-2xl border border-input bg-background px-4 py-3 text-base tabular-nums outline-none transition-shadow focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15" />
+            {capMsg && <p className="mt-3 rounded-xl bg-[#C9A227]/12 px-3.5 py-2.5 text-sm font-medium text-[#7A5F0C]" data-testid="text-cap-message">{capMsg}</p>}
+            <div className="mt-6 flex items-baseline justify-between border-t border-dashed border-[#C9A227]/30 pt-5">
+              <span className="text-sm text-muted-foreground">{meals} meal{meals === 1 ? "" : "s"}</span>
+              <span className="text-2xl font-semibold tabular-nums" data-testid="text-total">{egp(total)}</span>
+            </div>
+            <GoldButton className="mt-6 w-full" onClick={() => go(1)} data-testid="button-next-name">Continue</GoldButton>
+          </div>
+        )}
+
+        {step === 1 && (
+          <div>
+            <h1 className="text-xl font-semibold">Your name</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Optional. Shown to the charity with your gift.</p>
+            <input type="text" maxLength={80} value={name} disabled={anonymous} onChange={(e) => setName(e.target.value)} placeholder="Your name" data-testid="input-donor-name"
+              className="mt-5 w-full rounded-2xl border border-input bg-background px-4 py-3 text-base outline-none transition-all focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15 disabled:opacity-45" />
+            <button type="button" role="switch" aria-checked={anonymous} onClick={() => setAnonymous((a) => !a)} data-testid="toggle-anonymous"
+              className={"mt-4 flex w-full items-center justify-between rounded-2xl border px-4 py-3.5 text-left transition-all " + (anonymous ? "border-[#C9A227] bg-[#C9A227]/8" : "border-[#C9A227]/30 hover:border-[#C9A227]/60")}>
+              <span className="text-sm font-medium">Give anonymously</span>
+              <span className={"relative h-6 w-11 rounded-full transition-colors duration-300 " + (anonymous ? "bg-[#C9A227]" : "bg-muted")}>
+                <span className={"absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-[#FAF6EE] shadow transition-transform duration-300 " + (anonymous ? "translate-x-5" : "")} />
+              </span>
+            </button>
+            <GoldButton className="mt-7 w-full" onClick={() => go(2)} data-testid="button-next-pay">Continue to payment</GoldButton>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div>
+            <div className="flex items-center gap-2 rounded-xl bg-[#0F1B2D] px-3.5 py-2.5 text-xs font-semibold text-[#C9A227]" data-testid="text-demo-label">
+              <ShieldCheck className="h-4 w-4 shrink-0" /> Demo payment — no real money is charged
+            </div>
+            <h1 className="mt-6 text-xl font-semibold">Pay</h1>
+            <dl className="mt-4 divide-y divide-[#C9A227]/20 text-sm">
+              <div className="flex justify-between py-3"><dt className="text-muted-foreground">Meals</dt><dd className="font-medium tabular-nums">{meals} × {egp(need.pricePerMeal)}</dd></div>
+              <div className="flex justify-between py-3"><dt className="text-muted-foreground">Restaurant</dt><dd className="font-medium">{need.restaurantName}</dd></div>
+              <div className="flex justify-between py-3"><dt className="text-muted-foreground">From</dt><dd className="font-medium">{anonymous ? "Anonymous" : name.trim() || "Anonymous"}</dd></div>
+              <div className="flex justify-between py-4"><dt className="font-semibold">Total</dt><dd className="text-2xl font-semibold tabular-nums" data-testid="text-pay-total">{egp(total)}</dd></div>
+            </dl>
+            <GoldButton className="mt-4 w-full" onClick={confirm} disabled={create.isPending} data-testid="button-confirm-payment">
+              {create.isPending ? <><Loader2 className="h-4 w-4 animate-spin" /> Confirming</> : "Confirm demo payment"}
+            </GoldButton>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

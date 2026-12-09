@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+paths:
+  /needs:
+    get:
+      operationId: listNeeds
+      summary: Today's Cairo iftar needs
+      responses:
+        "200":
+          description: Today's needs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/IftarNeed"
+  /summary:
+    get:
+      operationId: getSummary
+      summary: Today's giving totals
+      responses:
+        "200":
+          description: Totals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Summary"
+  /donations:
+    post:
+      operationId: createDonation
+      summary: Confirm a demo donation without charging money
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DonationInput"
+      responses:
+        "201":
+          description: Donation recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DonationReceipt"
+        "409":
+          description: Need changed or fully funded; refresh needs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+components:
+  schemas:
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    IftarNeed:
+      type: object
+      required: [id, charityName, neighborhood, description, logoInitial, restaurantName, mealDescription, pricePerMeal, dailyCapacity, date, mealsTarget, mealsFunded, deliveryPlace, deliveryTime, status]
+      properties:
+        id: { type: integer }
+        charityName: { type: string }
+        neighborhood: { type: string }
+        description: { type: string }
+        logoInitial: { type: string }
+        restaurantName: { type: string }
+        mealDescription: { type: string }
+        pricePerMeal: { type: integer }
+        dailyCapacity: { type: integer }
+        date: { type: string }
+        mealsTarget: { type: integer }
+        mealsFunded: { type: integer }
+        deliveryPlace: { type: string }
+        deliveryTime: { type: string }
+        status: { type: string, enum: [open, fully funded, cooking, delivered] }
+    Summary:
+      type: object
+      required: [mealsFunded, donorsCount, fullyFundedNeeds, date]
+      properties:
+        mealsFunded: { type: integer }
+        donorsCount: { type: integer }
+        fullyFundedNeeds: { type: integer }
+        date: { type: string }
+    DonationInput:
+      type: object
+      required: [needId, meals, anonymous, requestId]
+      properties:
+        needId: { type: integer, minimum: 1 }
+        meals: { type: integer, minimum: 1, maximum: 10000 }
+        donorName: { type: string, maxLength: 80 }
+        anonymous: { type: boolean }
+        requestId: { type: string, minLength: 10, maxLength: 80 }
+    DonationReceipt:
+      type: object
+      required: [id, needId, meals, amount, anonymous, createdAt, charityName, restaurantName]
+      properties:
+        id: { type: integer }
+        needId: { type: integer }
+        meals: { type: integer }
+        amount: { type: integer }
+        anonymous: { type: boolean }
+        createdAt: { type: string }
+        charityName: { type: string }
+        restaurantName: { type: string }
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
