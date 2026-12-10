@@ -15,5 +15,8 @@ export interface DonationReceipt {
   createdAt: string;
   charityName: string;
   restaurantName: string;
+  mealName: string;
+  /** @minimum 1 */
+  feeds: number;
   trackingToken: string;
 }

@@ -14,6 +14,8 @@ export interface MealOption {
   name: string;
   description: string;
   pricePerMeal: number;
+  /** @minimum 1 */
+  feeds: number;
   /** @nullable */
   photoUrl: string | null;
 }
@@ -36,6 +38,8 @@ export interface MealOptionInput {
      * @maximum 100000
      */
   pricePerMeal: number;
+  /** @minimum 1 */
+  feeds?: number;
   /**
      * @maxLength 200
      * @nullable
@@ -77,6 +81,8 @@ export interface IftarNeed {
   mealsFunded: number;
   /** @nullable */
   mealsToCook: number | null;
+  /** @minimum 1 */
+  feeds: number;
   deliveryPlace: string;
   deliveryTime: string;
   deliveryTimeHhmm: string;
@@ -108,6 +114,7 @@ export interface IftarNeed {
 
 export interface Summary {
   mealsFunded: number;
+  peopleFed: number;
   donorsCount: number;
   fullyFundedNeeds: number;
   date: string;
@@ -140,6 +147,9 @@ export interface DonationReceipt {
   createdAt: string;
   charityName: string;
   restaurantName: string;
+  mealName: string;
+  /** @minimum 1 */
+  feeds: number;
   trackingToken: string;
 }
 

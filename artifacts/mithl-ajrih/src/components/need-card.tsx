@@ -1,7 +1,7 @@
 import { Link } from "wouter";
 import { MapPin, Clock, ChefHat, Check } from "lucide-react";
 import type { IftarNeed } from "@workspace/api-client-react";
-import { egp } from "@/lib/app";
+import { egp, peopleLabel } from "@/lib/app";
 import { VerifiedBadge } from "./portal";
 
 const statusLabel: Record<string, string> = { open: "Open", "fully funded": "Fully funded", "ready to cook": "Ready to cook", cooking: "Cooking", delivered: "Delivered", "not funded": "Not funded" };
@@ -11,7 +11,9 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
   const fullyFunded = need.mealsFunded >= need.mealsTarget || need.status === "fully funded";
   const closed = need.status !== "open" || need.fundingClosed;
   const full = closed || fullyFunded;
-  const left = Math.max(0, need.mealsTarget - need.mealsFunded);
+  const fundedPeople = need.mealsFunded * need.feeds;
+  const targetPeople = need.mealsTarget * need.feeds;
+  const left = Math.max(0, need.mealsTarget - need.mealsFunded) * need.feeds;
   return (
     <article data-testid={"card-need-" + need.id} style={{ animationDelay: index * 90 + "ms" }}
       className={"rise group rounded-[26px] border bg-card p-5 sm:p-6 transition-all duration-300 " + (full ? "border-[#C9A227]/50 bg-[#FBF5E4]" : "border-[#C9A227]/25 shadow-[var(--shadow)] hover:-translate-y-1 hover:shadow-[var(--shadow-md)] hover:border-[#C9A227]/55")}>
@@ -30,15 +32,15 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
       <dl className="mt-5 grid gap-2.5 text-sm">
         <div className="flex gap-2.5"><ChefHat className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd><span className="font-medium" data-testid={"text-meal-" + need.id}>{need.mealName}</span><span className="text-muted-foreground"> · {egp(need.pricePerMeal)} · {need.restaurantName}</span></dd></div>
         <div className="flex gap-2.5"><MapPin className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryPlace}</dd></div>
-        <div className="flex gap-2.5"><Clock className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryTime}<span className="block text-xs text-muted-foreground" data-testid={"text-closes-" + need.id}>Funding closes at {need.fundingClosesAt}</span></dd></div>
+        <div className="flex gap-2.5"><Clock className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryTime}<span className="block text-xs text-muted-foreground" data-testid={"text-closes-" + need.id}>{need.demoMode ? `Funding closes ${need.fundingClosesAt}` : `Funding closes at ${need.fundingClosesAt}`}</span></dd></div>
       </dl>
       <div className="mt-6">
-        <div className="h-2.5 overflow-hidden rounded-full bg-[#EFE6D2]" role="progressbar" aria-valuenow={need.mealsFunded} aria-valuemin={0} aria-valuemax={need.mealsTarget}>
+        <div className="h-2.5 overflow-hidden rounded-full bg-[#EFE6D2]" role="progressbar" aria-valuenow={fundedPeople} aria-valuemin={0} aria-valuemax={targetPeople}>
           <div className="h-full rounded-full bg-gradient-to-r from-[#B8901C] to-[#D9B648] transition-[width] duration-1000 ease-out" style={{ width: pct + "%" }} />
         </div>
         <div className="mt-2 flex items-baseline justify-between text-sm">
-          <span data-testid={"text-progress-" + need.id}><span className="font-semibold tabular-nums">{need.mealsFunded}</span><span className="text-muted-foreground"> / {need.mealsTarget} meals</span></span>
-          {!full && <span className="text-xs text-muted-foreground tabular-nums">{left} left</span>}
+          <span data-testid={"text-progress-" + need.id}><span className="font-semibold tabular-nums">{fundedPeople}</span><span className="text-muted-foreground"> / {targetPeople} people</span></span>
+          {!full && <span className="text-xs text-muted-foreground tabular-nums">{peopleLabel(left)} left</span>}
         </div>
       </div>
       <div className="mt-6">

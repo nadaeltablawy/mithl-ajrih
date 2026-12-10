@@ -11,6 +11,8 @@ export interface MealOption {
   name: string;
   description: string;
   pricePerMeal: number;
+  /** @minimum 1 */
+  feeds: number;
   /** @nullable */
   photoUrl: string | null;
 }

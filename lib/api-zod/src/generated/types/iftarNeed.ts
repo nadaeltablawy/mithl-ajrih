@@ -26,6 +26,8 @@ export interface IftarNeed {
   mealsFunded: number;
   /** @nullable */
   mealsToCook: number | null;
+  /** @minimum 1 */
+  feeds: number;
   deliveryPlace: string;
   deliveryTime: string;
   deliveryTimeHhmm: string;

@@ -24,6 +24,8 @@ export interface MealOptionInput {
      * @maximum 100000
      */
   pricePerMeal: number;
+  /** @minimum 1 */
+  feeds?: number;
   /**
      * @maxLength 200
      * @nullable

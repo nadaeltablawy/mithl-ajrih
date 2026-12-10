@@ -8,6 +8,7 @@
 
 export interface Summary {
   mealsFunded: number;
+  peopleFed: number;
   donorsCount: number;
   fullyFundedNeeds: number;
   date: string;

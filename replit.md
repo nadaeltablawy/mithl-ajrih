@@ -67,7 +67,7 @@ Mobile-first Ramadan iftar giving app with a start page (`/`) and three visually
 
 - The demo countdown follows the next fundable demo need; real charity delivery times remain before the 5:00 pm Cairo demo Maghrib.
 - Only seeded demo needs and the two demo accounts use rolling demo schedules (delivery about 4 hours ahead); real sign-ups keep the 2-hour Cairo cutoff and before-Maghrib rule.
-- Keep at least three fundable Open demo needs and one Bait El Ful Awaiting restaurant request; roll their dates forward at cutoff without changing status or funded meals.
+- Keep 3 distinct fundable demo Open needs, 1 Bait El Ful Awaiting request, and at most 4 Al-Noor needs; count capacity by feeds, reuse empty demo rows, and quietly expire duplicates.
 - API amounts are server-calculated; row locking prevents concurrent donors from exceeding remaining meals.
 - Reuse a payment request ID on retries to avoid recording a donation twice.
 

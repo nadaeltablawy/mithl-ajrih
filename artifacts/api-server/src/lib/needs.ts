@@ -111,6 +111,20 @@ export function formatDemoDeliveryTime(date: string, hhmm: string): string {
   return `${dayLabel} · ${formatMinutes12h(parseHhmmToMinutes(hhmm))}`;
 }
 
+function demoHoursLabel(minutes: number): string {
+  if (minutes <= 0) return "closed";
+  if (minutes < 60) return "in less than an hour";
+  const hours = Math.ceil(minutes / 60);
+  return `in about ${hours} hour${hours === 1 ? "" : "s"}`;
+}
+
+function demoDeliveryLabel(minutesUntilDelivery: number, status: string): string {
+  if (status === "delivered") return "Iftar · delivered";
+  if (status === "cooking") return "Iftar · cooking now";
+  if (minutesUntilDelivery <= 0) return "Iftar · scheduled earlier";
+  return `Iftar · ${demoHoursLabel(minutesUntilDelivery)}`;
+}
+
 /**
  * Transitions any open needs on `date` whose funding cutoff (2 hours before delivery) has passed:
  * - fully funded -> 'fully funded'
@@ -166,7 +180,7 @@ const NEED_SELECT = `
     COALESCE(NULLIF(n.meal_description, ''), r.meal_description) AS "mealDescription",
     n.price_per_meal AS "pricePerMeal", r.daily_capacity AS "dailyCapacity",
     n.date::text AS date, n.meals_target AS "mealsTarget", n.meals_funded AS "mealsFunded",
-    n.meals_to_cook AS "mealsToCook",
+    n.meals_to_cook AS "mealsToCook", n.feeds,
     n.delivery_place AS "deliveryPlace", n.delivery_time AS "deliveryTime",
     n.delivery_time_hhmm AS "deliveryTimeHhmm",
     n.note, n.status, n.demo_mode AS "demoMode", n.decline_reason AS "declineReason",
@@ -226,10 +240,17 @@ export function formatNeedRow(row: Record<string, unknown>) {
     mealsTarget: Number(row.mealsTarget),
     mealsFunded: Number(row.mealsFunded),
     mealsToCook: row.mealsToCook != null ? Number(row.mealsToCook) : null,
+    feeds: Math.max(1, Number(row.feeds ?? 1)),
     deliveryPlace: String(row.deliveryPlace),
-    deliveryTime: String(row.deliveryTime),
+    deliveryTime: demoMode ? demoDeliveryLabel(minutesUntilDelivery ?? 0, status) : String(row.deliveryTime),
     deliveryTimeHhmm,
-    fundingClosesAt: formatMinutes12h(cutoff),
+    fundingClosesAt: demoMode
+      ? status === "awaiting restaurant"
+        ? "after acceptance"
+        : status === "open"
+          ? demoHoursLabel((minutesUntilDelivery ?? 0) - 120)
+          : "closed"
+      : formatMinutes12h(cutoff),
     fundingClosed,
     demoMode,
     demoMinutesUntilDelivery: minutesUntilDelivery,
@@ -260,32 +281,52 @@ export async function fetchNeedByToken(token: string) {
 export async function fetchVerifiedNeedsForDate(date: string) {
   const tomorrow = nextCairoDate(date);
   const result = await pool.query(
-    `${NEED_SELECT}
-     WHERE (n.date = $1 OR (n.demo_mode = true AND n.date = $2))
+    `WITH ranked_demo_open AS (
+       SELECT n.id,
+         ROW_NUMBER() OVER (
+           PARTITION BY n.charity_id
+            ORDER BY n.id DESC, (n.meals_funded > 0) DESC
+         ) AS charity_rank
+       FROM iftar_needs n
+       WHERE n.demo_mode = true AND n.status = 'open' AND n.meals_funded < n.meals_target
+          AND n.date BETWEEN $1::date AND $1::date + 14
+     ),
+     visible_demo_open AS (
+       SELECT id, ROW_NUMBER() OVER (ORDER BY id DESC) AS visible_rank
+       FROM ranked_demo_open WHERE charity_rank = 1
+     )
+     ${NEED_SELECT}
+      WHERE (n.date = $1 OR (n.demo_mode = true AND (
+          n.date = $2 OR (n.status = 'open' AND n.date BETWEEN $1::date AND $1::date + 14)
+        )))
        AND c.verified = true
        AND n.status = ANY($3::text[])
+       AND (n.demo_mode = false OR n.status <> 'open' OR n.id IN (SELECT id FROM visible_demo_open WHERE visible_rank <= 3))
      ORDER BY (n.status = 'open') DESC, n.id DESC`,
     [date, tomorrow, DONOR_VISIBLE_STATUSES],
   );
   return result.rows.map(formatNeedRow);
 }
 
-export async function fetchCharityNeeds(charityId: number) {
+export async function fetchCharityNeeds(charityId: number, limit?: number) {
+  const limitSql = limit == null ? "" : "LIMIT $2";
   const result = await pool.query(
-    `${NEED_SELECT} WHERE n.charity_id = $1 ORDER BY n.date DESC, n.id DESC`,
-    [charityId],
+    `${NEED_SELECT} WHERE n.charity_id = $1
+     ORDER BY n.date DESC,
+       CASE n.status WHEN 'awaiting restaurant' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,
+       n.id DESC ${limitSql}`,
+    limit == null ? [charityId] : [charityId, limit],
   );
   return result.rows.map(formatNeedRow);
 }
 
 export async function fetchRestaurantOrdersForDate(restaurantId: number, date: string) {
-  const tomorrow = nextCairoDate(date);
   const result = await pool.query(
     `${NEED_SELECT}
      WHERE n.restaurant_id = $1
-       AND (n.date = $2 OR (n.demo_mode = true AND n.date = $3))
+       AND (n.date = $2 OR (n.demo_mode = true AND n.date BETWEEN $2::date AND $2::date + 14))
      ORDER BY n.id DESC`,
-    [restaurantId, date, tomorrow],
+    [restaurantId, date],
   );
   return result.rows.map(formatNeedRow);
 }
@@ -293,7 +334,7 @@ export async function fetchRestaurantOrdersForDate(restaurantId: number, date: s
 export async function fetchKitchenWithMeals(restaurantId: number, date: string) {
   const rRes = await pool.query(
     `SELECT r.id, r.name, r.neighborhood, r.daily_capacity AS "dailyCapacity",
-        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
+        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)
           FILTER (WHERE n.status = ANY($3::text[])), 0)::int AS booked
       FROM restaurants r
       LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $2
@@ -304,7 +345,8 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
   if (!rRes.rowCount) return null;
   const row = rRes.rows[0];
   const mRes = await pool.query(
-    `SELECT id, name, description, price_per_meal AS "pricePerMeal", photo_object_path AS "photoObjectPath"
+    `SELECT id, name, description, price_per_meal AS "pricePerMeal", feeds,
+        photo_object_path AS "photoObjectPath"
      FROM meal_options
      WHERE restaurant_id = $1 AND active = true
      ORDER BY sort_order ASC, id ASC`,
@@ -315,6 +357,7 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
     name: String(m.name),
     description: String(m.description),
     pricePerMeal: Number(m.pricePerMeal),
+    feeds: Number(m.feeds),
     photoUrl: typeof m.photoObjectPath === "string" ? `/api/storage${m.photoObjectPath}` : null,
   }));
   const minPrice = meals.length ? Math.min(...meals.map((m) => m.pricePerMeal)) : null;
@@ -333,12 +376,12 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
 export async function fetchAvailableKitchens(date: string) {
   const rRes = await pool.query(
     `SELECT r.id, r.name, r.neighborhood, r.daily_capacity AS "dailyCapacity",
-        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
+        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)
           FILTER (WHERE n.status = ANY($2::text[])), 0)::int AS booked
       FROM restaurants r
       LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $1
       GROUP BY r.id
-      HAVING r.daily_capacity - COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
+      HAVING r.daily_capacity - COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)
         FILTER (WHERE n.status = ANY($2::text[])), 0) > 0
       ORDER BY r.name`,
     [date, ACTIVE_CAPACITY_STATUSES],
@@ -347,13 +390,13 @@ export async function fetchAvailableKitchens(date: string) {
   const ids = rRes.rows.map((r) => Number(r.id));
   const mRes = await pool.query(
     `SELECT id, restaurant_id AS "restaurantId", name, description,
-        price_per_meal AS "pricePerMeal", photo_object_path AS "photoObjectPath"
+        price_per_meal AS "pricePerMeal", feeds, photo_object_path AS "photoObjectPath"
      FROM meal_options
      WHERE restaurant_id = ANY($1::int[]) AND active = true
      ORDER BY sort_order ASC, id ASC`,
     [ids],
   );
-  const byRest = new Map<number, Array<{ id: number; name: string; description: string; pricePerMeal: number; photoUrl: string | null }>>();
+  const byRest = new Map<number, Array<{ id: number; name: string; description: string; pricePerMeal: number; feeds: number; photoUrl: string | null }>>();
   for (const m of mRes.rows) {
     const rid = Number(m.restaurantId);
     const list = byRest.get(rid) ?? [];
@@ -362,6 +405,7 @@ export async function fetchAvailableKitchens(date: string) {
       name: String(m.name),
       description: String(m.description),
       pricePerMeal: Number(m.pricePerMeal),
+      feeds: Number(m.feeds),
       photoUrl: typeof m.photoObjectPath === "string" ? `/api/storage${m.photoObjectPath}` : null,
     });
     byRest.set(rid, list);

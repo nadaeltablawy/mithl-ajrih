@@ -77,21 +77,23 @@ function NeedRow({ need, index }: { need: IftarNeed; index: number }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-semibold">{need.mealName}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground"><ChefHat className="h-3.5 w-3.5 text-[#9A7B14]" />{need.restaurantName} · {egp(need.pricePerMeal)} / meal · {egp(need.pricePerMeal * need.mealsTarget)} total</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground"><ChefHat className="h-3.5 w-3.5 text-[#9A7B14]" />{need.restaurantName} · {egp(need.pricePerMeal)} / option · {egp(need.pricePerMeal * need.mealsTarget)} total</p>
         </div>
         <StagePill need={need} />
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{need.deliveryPlace}</span>
         <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{need.deliveryTime}</span>
-        <span className="flex items-center gap-1.5"><Hourglass className="h-3.5 w-3.5" />{need.fundingClosed ? "Funding closed" : "Funding closes at " + need.fundingClosesAt}</span>
+        <span className="flex items-center gap-1.5"><Hourglass className="h-3.5 w-3.5" />{need.status === "awaiting restaurant" ? "Funding starts after acceptance" : need.fundingClosed ? "Funding closed" : need.demoMode ? "Funding closes " + need.fundingClosesAt : "Funding closes at " + need.fundingClosesAt}</span>
       </div>
       {need.status === "awaiting restaurant" && <p className="mt-3 rounded-2xl bg-[#FBF5E4] px-4 py-2.5 text-sm">Waiting for {need.restaurantName} to accept. Donors see it once accepted.</p>}
       {need.status === "declined" && <p className="mt-3 rounded-2xl bg-[#F3ECDD] px-4 py-2.5 text-sm" data-testid={"text-decline-" + need.id}>{need.restaurantName} declined{need.declineReason ? ": " + need.declineReason : "."} You can post again with another kitchen.</p>}
       {need.mealsToCook != null && need.mealsToCook < need.mealsTarget && need.status !== "not funded" && <p className="mt-3 text-sm text-[#8A6C0E]">Funding closed early — {need.mealsToCook} meals will be cooked.</p>}
-      {need.note && <p className="mt-2 text-sm italic">{need.note}</p>}
+      {need.note && (need.status === "awaiting restaurant" || need.note !== "Demo request — accept this to begin the judges' journey") && <p className="mt-2 text-sm italic">{need.note}</p>}
       {need.status !== "awaiting restaurant" && need.status !== "declined" && need.status !== "cancelled" && <div className="mt-4"><Progress need={need} /></div>}
-      {need.photoUrl && <img src={need.photoUrl} alt="Delivery proof" loading="lazy" data-testid={"img-photo-" + need.id} className="mt-4 max-h-56 w-full rounded-2xl object-cover border border-[#C9A227]/25" />}
+      {need.photoUrl && <a href={need.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-4 block w-fit max-w-full">
+        <img src={need.photoUrl} alt="Delivery proof" loading="lazy" data-testid={"img-photo-" + need.id} className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/25 object-contain" />
+      </a>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         {need.trackingToken ? <Link href={"/track/" + need.trackingToken} data-testid={"link-track-" + need.id} className="inline-flex items-center gap-1 text-sm font-semibold text-[#8A6C0E] hover:underline">Public timeline <ArrowUpRight className="h-3.5 w-3.5" /></Link> : <span />}
         <div className="flex flex-wrap gap-2">

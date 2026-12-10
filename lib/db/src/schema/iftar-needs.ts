@@ -16,6 +16,7 @@ export const iftarNeedsTable = pgTable("iftar_needs", {
   mealsTarget: integer("meals_target").notNull(),
   mealsFunded: integer("meals_funded").notNull().default(0),
   mealsToCook: integer("meals_to_cook"),
+  feeds: integer("feeds").notNull().default(1),
   pricePerMeal: integer("price_per_meal").notNull().default(85),
   deliveryPlace: text("delivery_place").notNull(),
   deliveryTime: text("delivery_time").notNull(),
@@ -35,6 +36,7 @@ export const iftarNeedsTable = pgTable("iftar_needs", {
 }, (t) => [
   check("valid_meal_progress", sql`${t.mealsTarget} > 0 AND ${t.mealsFunded} >= 0 AND ${t.mealsFunded} <= ${t.mealsTarget}`),
   check("valid_need_price", sql`${t.pricePerMeal} > 0`),
+  check("valid_need_feeds", sql`${t.feeds} > 0`),
   check("valid_need_status", sql`${t.status} IN ('awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded')`),
 ]);
 export const insertIftarNeedSchema = createInsertSchema(iftarNeedsTable).omit({ id: true });

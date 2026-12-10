@@ -36,7 +36,7 @@ export default function Start() {
       <section className="mx-auto max-w-5xl px-5 -mt-10 relative z-10">
         <div className="grid grid-cols-3 rounded-[26px] border border-[#C9A227]/35 bg-card shadow-[var(--shadow-md)] divide-x divide-[#C9A227]/20">
           {[
-            { k: "meals", label: "Meals funded today", v: summary.data?.mealsFunded },
+            { k: "meals", label: "People fed today", v: summary.data?.peopleFed },
             { k: "donors", label: "People who gave", v: summary.data?.donorsCount },
             { k: "needs", label: "Needs fully funded", v: summary.data?.fullyFundedNeeds },
           ].map((s) => (

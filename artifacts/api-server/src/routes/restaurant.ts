@@ -119,7 +119,7 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
     await client.query("BEGIN");
     await client.query(`SELECT id FROM restaurants WHERE id = $1 FOR UPDATE`, [account.restaurantId]);
     const bookedRes = await client.query(
-      `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
+      `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target) * feeds), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
       [account.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
@@ -127,7 +127,7 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
     const booked = Number(bookedRes.rows[0].booked);
     if (input.dailyCapacity < booked) {
       await client.query("ROLLBACK");
-      res.status(409).json({ error: `Daily capacity cannot be lower than today's ${booked} committed meals.` });
+      res.status(409).json({ error: `Daily capacity cannot be lower than today's ${booked} committed servings.` });
       return;
     }
 
@@ -144,13 +144,15 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
       if (meal.id) {
         const upd = await client.query(
           `UPDATE meal_options
-           SET name = $1, description = $2, price_per_meal = $3, sort_order = $4, active = true,
-               photo_object_path = CASE WHEN $5::boolean THEN $6 ELSE photo_object_path END
-           WHERE id = $7 AND restaurant_id = $8 RETURNING id`,
+           SET name = $1, description = $2, price_per_meal = $3, feeds = $4,
+               sort_order = $5, active = true,
+               photo_object_path = CASE WHEN $6::boolean THEN $7 ELSE photo_object_path END
+           WHERE id = $8 AND restaurant_id = $9 RETURNING id`,
           [
             meal.name.trim(),
             meal.description.trim(),
             meal.pricePerMeal,
+            meal.feeds ?? 1,
             sortOrder,
             photoPath !== undefined,
             photoPath ?? null,
@@ -164,9 +166,9 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
         }
       }
       const ins = await client.query(
-        `INSERT INTO meal_options (restaurant_id, name, description, price_per_meal, photo_object_path, sort_order, active)
-         VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING id`,
-        [account.restaurantId, meal.name.trim(), meal.description.trim(), meal.pricePerMeal, photoPath ?? null, sortOrder],
+        `INSERT INTO meal_options (restaurant_id, name, description, price_per_meal, feeds, photo_object_path, sort_order, active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING id`,
+        [account.restaurantId, meal.name.trim(), meal.description.trim(), meal.pricePerMeal, meal.feeds ?? 1, photoPath ?? null, sortOrder],
       );
       keepIds.push(Number(ins.rows[0].id));
     }

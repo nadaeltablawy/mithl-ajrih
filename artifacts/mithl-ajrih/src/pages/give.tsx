@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, ShieldCheck, Loader2, MapPin, Clock } from "lucide-react";
 import { useListNeeds, getListNeedsQueryKey, getGetSummaryQueryKey, useCreateDonation } from "@workspace/api-client-react";
 import { GoldButton, GhostButton } from "@/components/layout";
-import { egp, errorMessage, errorStatus, saveReceipt } from "@/lib/app";
+import { egp, errorMessage, errorStatus, mealUnitLabel, peopleLabel, saveReceipt } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 const QUICK = [1, 5, 10, 25];
@@ -105,7 +105,7 @@ export default function Give() {
         {need.mealDescription && <p className="mt-1 text-xs text-[#FAF6EE]/60">{need.mealDescription}</p>}
         <div className="mt-3 grid gap-1.5 text-xs text-[#FAF6EE]/70">
           <p className="flex gap-2"><MapPin className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryPlace}</p>
-          <p className="flex gap-2"><Clock className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryTime} · funding closes at {need.fundingClosesAt}</p>
+          <p className="flex gap-2"><Clock className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryTime} · funding closes {need.demoMode ? need.fundingClosesAt : `at ${need.fundingClosesAt}`}</p>
         </div>
       </div>
 
@@ -128,8 +128,9 @@ export default function Give() {
       <div key={step} className="rise mt-6 rounded-[26px] border border-[#C9A227]/30 bg-card p-6 shadow-[var(--shadow)]">
         {step === 0 && (
           <div>
-            <h1 className="text-xl font-semibold">How many meals?</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{egp(need.pricePerMeal)} per meal · {remaining} left today</p>
+            <h1 className="text-xl font-semibold">How many {mealUnitLabel(need.mealName, 2)}?</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{egp(need.pricePerMeal)} per {mealUnitLabel(need.mealName, 1)} · {remaining} {mealUnitLabel(need.mealName, remaining)} left today</p>
+            <p className="mt-1 text-xs text-muted-foreground">Each option feeds {need.feeds}; this gift reaches {peopleLabel(meals * need.feeds)}.</p>
             <div className="mt-6 grid grid-cols-4 gap-2.5">
               {QUICK.map((q) => {
                 const active = meals === q && custom === "";
@@ -147,7 +148,7 @@ export default function Give() {
               className="mt-2 w-full rounded-2xl border border-input bg-background px-4 py-3 text-base tabular-nums outline-none transition-shadow focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15" />
             {capMsg && <p className="mt-3 rounded-xl bg-[#C9A227]/12 px-3.5 py-2.5 text-sm font-medium text-[#7A5F0C]" data-testid="text-cap-message">{capMsg}</p>}
             <div className="mt-6 flex items-baseline justify-between border-t border-dashed border-[#C9A227]/30 pt-5">
-              <span className="text-sm text-muted-foreground">{meals} meal{meals === 1 ? "" : "s"}</span>
+              <span className="text-sm text-muted-foreground">{meals} {mealUnitLabel(need.mealName, meals)} · {peopleLabel(meals * need.feeds)}</span>
               <span className="text-2xl font-semibold tabular-nums" data-testid="text-total">{egp(total)}</span>
             </div>
             <GoldButton className="mt-6 w-full" onClick={() => go(1)} data-testid="button-next-name">Continue</GoldButton>

@@ -40,6 +40,19 @@ export async function copyText(text: string): Promise<boolean> {
 
 export const egp = (n: number) => new Intl.NumberFormat("en-EG").format(n) + " EGP";
 
+export function mealUnitLabel(mealName: string, count: number): string {
+  const name = mealName.trim().toLowerCase();
+  if (name === "family iftar tray") return count === 1 ? "family tray" : "family trays";
+  if (count === 1) return name;
+  if (name.endsWith("y")) return name.slice(0, -1) + "ies";
+  if (name.endsWith("s")) return name;
+  return name + "s";
+}
+
+export function peopleLabel(count: number): string {
+  return count === 1 ? "1 fasting person" : `${count} fasting people`;
+}
+
 export function errorStatus(e: unknown): number | undefined {
   if (e && typeof e === "object" && "status" in e && typeof (e as { status: unknown }).status === "number") return (e as { status: number }).status;
   return undefined;

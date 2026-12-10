@@ -2,7 +2,7 @@ import { Link, useParams } from "wouter";
 import { Check, MapPin, Clock, ChefHat } from "lucide-react";
 import { useTrackIftar, getTrackIftarQueryKey } from "@workspace/api-client-react";
 import { NightPanel, ErrorNote, Skel, VerifiedBadge } from "@/components/portal";
-import { egp, errorStatus } from "@/lib/app";
+import { egp, errorStatus, mealUnitLabel, peopleLabel } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString("en-EG", { hour: "numeric", minute: "2-digit" }) : null;
@@ -27,10 +27,19 @@ export default function Track() {
   const accepted = !!n.acceptedAt || (n.status !== "awaiting restaurant" && !stopped);
   const funded = ["fully funded", "ready to cook", "cooking", "delivered"].includes(n.status);
   const cookN = n.mealsToCook ?? n.mealsFunded;
+  const fundedPeople = n.mealsFunded * n.feeds;
+  const targetPeople = n.mealsTarget * n.feeds;
+  const cookingBody = n.status === "cooking"
+    ? `${n.restaurantName} is preparing ${cookN} ${mealUnitLabel(n.mealName, cookN)} for ${peopleLabel(cookN * n.feeds)}.`
+    : n.status === "fully funded" || n.status === "ready to cook"
+      ? `Waiting for ${n.restaurantName} to start cooking.`
+      : n.status === "delivered"
+        ? `${n.restaurantName} prepared and delivered the meals.`
+        : "Waiting for the funding stage to finish before cooking.";
   const steps = [
     { key: "accepted", title: n.status === "declined" ? "Declined by restaurant" : n.status === "cancelled" ? "Cancelled by charity" : accepted ? "Accepted by restaurant" : "Awaiting restaurant", done: accepted, at: n.acceptedAt, body: n.status === "declined" ? (n.declineReason || "The kitchen couldn't take this order.") : n.status === "cancelled" ? "The charity withdrew this need." : n.restaurantName + (accepted ? " confirmed the order." : " is reviewing the order.") },
-    { key: "funded", title: "Funded", done: funded, at: n.fundedAt ?? n.fundingClosedAt, body: `${n.mealsFunded} of ${n.mealsTarget} meals funded` + (n.status === "not funded" ? ". Funding closed before any meals were funded." : funded && n.mealsFunded < n.mealsTarget ? " — funding closed, cooking what's funded." : ".") },
-    { key: "cooking", title: "Cooking", done: !!n.cookingAt || n.status === "cooking" || n.status === "delivered", at: n.cookingAt, body: n.restaurantName + " is preparing " + (n.mealsToCook != null || funded ? cookN + " meals." : "the meals.") },
+    { key: "funded", title: "Funded", done: funded, at: n.fundedAt ?? n.fundingClosedAt, body: `${fundedPeople} of ${targetPeople} people funded` + (n.status === "not funded" ? ". Funding closed before anyone was funded." : funded && n.mealsFunded < n.mealsTarget ? " — funding closed, cooking what's funded." : ".") },
+    { key: "cooking", title: "Cooking", done: !!n.cookingAt || n.status === "cooking" || n.status === "delivered", at: n.cookingAt, body: cookingBody },
     { key: "delivered", title: "Delivered", done: !!n.deliveredAt || n.status === "delivered", at: n.deliveredAt, body: "Meals handed over at " + n.deliveryPlace + "." },
     { key: "received", title: "Received by charity", done: !!n.receivedAt, at: n.receivedAt, body: n.charityName + " confirmed the meals arrived." },
   ];
@@ -61,7 +70,9 @@ export default function Track() {
               <div className="flex-1 pt-1">
                 <div className="flex items-baseline justify-between gap-3"><h2 className={"font-semibold " + (s.done || i === current ? "" : "text-muted-foreground")}>{s.title}</h2>{fmt(s.at) && <span className="text-xs tabular-nums text-muted-foreground">{fmt(s.at)}</span>}</div>
                 <p className="mt-1 text-sm text-muted-foreground">{s.body}</p>
-                {s.key === "delivered" && n.photoUrl && <img src={n.photoUrl} alt={"Delivery of iftar meals to " + n.charityName} data-testid="img-delivery" className="mt-3 w-full rounded-2xl border border-[#C9A227]/30 object-cover max-h-80" loading="lazy" />}
+                {s.key === "delivered" && n.photoUrl && <a href={n.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-3 block w-fit max-w-full">
+                  <img src={n.photoUrl} alt={"Delivery of iftar meals to " + n.charityName} data-testid="img-delivery" className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/30 object-contain" loading="lazy" />
+                </a>}
               </div>
             </li>
           ))}

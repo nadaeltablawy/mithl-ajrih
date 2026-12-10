@@ -303,12 +303,13 @@ components:
         error: { type: string }
     MealOption:
       type: object
-      required: [id, name, description, pricePerMeal, photoUrl]
+      required: [id, name, description, pricePerMeal, feeds, photoUrl]
       properties:
         id: { type: integer }
         name: { type: string }
         description: { type: string }
         pricePerMeal: { type: integer }
+        feeds: { type: integer, minimum: 1 }
         photoUrl: { type: [string, "null"] }
     MealOptionInput:
       type: object
@@ -318,6 +319,7 @@ components:
         name: { type: string, minLength: 2, maxLength: 80 }
         description: { type: string, minLength: 3, maxLength: 300 }
         pricePerMeal: { type: integer, minimum: 1, maximum: 100000 }
+        feeds: { type: integer, minimum: 1, default: 1 }
         photoObjectPath: { type: [string, "null"], maxLength: 200 }
     IftarNeed:
       type: object
@@ -338,6 +340,7 @@ components:
         - mealsTarget
         - mealsFunded
         - mealsToCook
+        - feeds
         - deliveryPlace
         - deliveryTime
         - deliveryTimeHhmm
@@ -373,6 +376,7 @@ components:
         mealsTarget: { type: integer }
         mealsFunded: { type: integer }
         mealsToCook: { type: [integer, "null"] }
+        feeds: { type: integer, minimum: 1 }
         deliveryPlace: { type: string }
         deliveryTime: { type: string }
         deliveryTimeHhmm: { type: string }
@@ -404,9 +408,10 @@ components:
         receivedAt: { type: [string, "null"] }
     Summary:
       type: object
-      required: [mealsFunded, donorsCount, fullyFundedNeeds, date]
+      required: [mealsFunded, peopleFed, donorsCount, fullyFundedNeeds, date]
       properties:
         mealsFunded: { type: integer }
+        peopleFed: { type: integer }
         donorsCount: { type: integer }
         fullyFundedNeeds: { type: integer }
         date: { type: string }
@@ -421,7 +426,7 @@ components:
         requestId: { type: string, minLength: 10, maxLength: 80 }
     DonationReceipt:
       type: object
-      required: [id, needId, meals, amount, anonymous, createdAt, charityName, restaurantName, trackingToken]
+      required: [id, needId, meals, amount, anonymous, createdAt, charityName, restaurantName, mealName, feeds, trackingToken]
       properties:
         id: { type: integer }
         needId: { type: integer }
@@ -431,6 +436,8 @@ components:
         createdAt: { type: string }
         charityName: { type: string }
         restaurantName: { type: string }
+        mealName: { type: string }
+        feeds: { type: integer, minimum: 1 }
         trackingToken: { type: string }
     Account:
       type: object

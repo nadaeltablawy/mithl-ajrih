@@ -41,7 +41,10 @@ router.get("/charity/dashboard", async (req, res): Promise<void> => {
   const account = await requireRole(req, res, "charity");
   if (!account || !account.charityId) return;
   await syncExpiredCutoffs(cairoDate());
-  const needs = await fetchCharityNeeds(account.charityId);
+  const needs = await fetchCharityNeeds(
+    account.charityId,
+    account.email === "charity@mithlajrih.demo" ? 4 : undefined,
+  );
   res.json(GetCharityDashboardResponse.parse({
     account: toPublicAccount(account),
     needs,
@@ -92,7 +95,7 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
     const restaurant = rRes.rows[0];
 
     const optRes = await client.query(
-      `SELECT id, name, description, price_per_meal
+       `SELECT id, name, description, price_per_meal, feeds
        FROM meal_options
        WHERE id = $1 AND restaurant_id = $2 AND active = true`,
       [input.mealOptionId, input.restaurantId],
@@ -105,18 +108,19 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
     const option = optRes.rows[0];
 
     const bookedRes = await client.query(
-      `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
+       `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target) * feeds), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
       [input.restaurantId, deliveryDate, ACTIVE_CAPACITY_STATUSES],
     );
     const booked = Number(bookedRes.rows[0].booked);
     const remaining = Number(restaurant.daily_capacity) - booked;
-    if (input.meals > remaining) {
+    const capacityNeeded = input.meals * Number(option.feeds);
+    if (capacityNeeded > remaining) {
       await client.query("ROLLBACK");
       res.status(409).json({
         error: remaining > 0
-          ? `Only ${remaining} meals of capacity left at this restaurant today.`
+          ? `Only ${remaining} servings of capacity left at this restaurant today.`
           : "This restaurant has no remaining capacity today. Please pick another restaurant.",
       });
       return;
@@ -125,10 +129,10 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
     const inserted = await client.query(
       `INSERT INTO iftar_needs (
          charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
-         date, meals_target, meals_funded, price_per_meal,
+          date, meals_target, meals_funded, feeds, price_per_meal,
          delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode
        )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,'awaiting restaurant',$13) RETURNING id`,
+        VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,'awaiting restaurant',$14) RETURNING id`,
       [
         account.charityId,
         input.restaurantId,
@@ -137,6 +141,7 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
         option.description,
         deliveryDate,
         input.meals,
+        option.feeds,
         option.price_per_meal,
         input.deliveryPlace.trim(),
         demoMode ? formatDemoDeliveryTime(deliveryDate, input.deliveryTime) : formatDeliveryTime(input.deliveryTime),

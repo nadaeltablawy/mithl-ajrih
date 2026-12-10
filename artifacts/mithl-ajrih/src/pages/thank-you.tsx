@@ -2,7 +2,7 @@ import { Link, useLocation } from "wouter";
 import { Share2, ArrowRight } from "lucide-react";
 import { Crescent, Star } from "@/components/crescent";
 import { GoldButton, GhostButton } from "@/components/layout";
-import { appUrl, copyText, egp, loadReceipt } from "@/lib/app";
+import { appUrl, copyText, egp, loadReceipt, mealUnitLabel, peopleLabel } from "@/lib/app";
 import { useToast } from "@/hooks/use-toast";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -21,7 +21,10 @@ export default function ThankYou() {
     </div>
   );
 
-  const people = receipt.meals === 1 ? "1 fasting person" : receipt.meals + " fasting people";
+  const feeds = Math.max(1, receipt.feeds ?? 1);
+  const peopleCount = receipt.meals * feeds;
+  const people = peopleLabel(peopleCount);
+  const mealName = receipt.mealName || "iftar meal";
 
   const share = async () => {
     const msg = "I just gave iftar to " + people + " in Cairo with Mithl Ajrih. Give an iftar. Earn the same reward. " + appUrl();
@@ -38,7 +41,7 @@ export default function ThankYou() {
         <div className="mx-auto max-w-xl px-5 py-16 sm:py-20 text-center">
           <Crescent className="glowin mx-auto h-28 w-28 sm:h-32 sm:w-32" />
           <h1 className="rise mt-8 text-4xl sm:text-5xl font-semibold tracking-tight" style={{ animationDelay: "300ms" }}>Jazak Allah khair</h1>
-          <p className="rise mt-4 text-lg text-[#FAF6EE]/80" style={{ animationDelay: "420ms" }} data-testid="text-thank-meals">You just gave iftar to {people}.</p>
+          <p className="rise mt-4 text-lg text-[#FAF6EE]/80" style={{ animationDelay: "420ms" }} data-testid="text-thank-meals">You just gave {receipt.meals} {mealUnitLabel(mealName, receipt.meals)} — about {people}.</p>
           <p className="rise mt-2 text-sm text-[#C9A227] tabular-nums" style={{ animationDelay: "500ms" }} data-testid="text-thank-amount">{egp(receipt.amount)} · demo payment</p>
         </div>
       </section>

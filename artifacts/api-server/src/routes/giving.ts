@@ -37,6 +37,7 @@ router.get("/summary", async (_req, res): Promise<void> => {
   await syncExpiredCutoffs(date);
   const result = await pool.query(`
     SELECT COALESCE(SUM(n.meals_funded),0)::int AS "mealsFunded",
+      COALESCE(SUM(n.meals_funded * n.feeds),0)::int AS "peopleFed",
       COUNT(*) FILTER (WHERE n.meals_funded = n.meals_target AND n.status = ANY($2::text[]))::int AS "fullyFundedNeeds",
       (SELECT COUNT(*)::int FROM donations d
         JOIN iftar_needs i ON i.id = d.need_id
@@ -82,6 +83,7 @@ router.post("/donations", async (req, res): Promise<void> => {
     const existing = await client.query(`
       SELECT d.id, d.need_id AS "needId", d.meals, d.amount, d.anonymous, d.created_at AS "createdAt",
         c.name AS "charityName", r.name AS "restaurantName", n.tracking_token::text AS "trackingToken"
+        , n.meal_name AS "mealName", n.feeds
       FROM donations d JOIN iftar_needs n ON n.id=d.need_id JOIN charities c ON c.id=n.charity_id
       JOIN restaurants r ON r.id=n.restaurant_id WHERE d.request_id=$1`, [input.requestId]);
     if (existing.rowCount) {
@@ -164,6 +166,7 @@ router.post("/donations", async (req, res): Promise<void> => {
       id: donation.rows[0].id, needId: input.needId, meals: input.meals, amount,
       anonymous: input.anonymous, createdAt: donation.rows[0].created_at.toISOString(),
       charityName: need.charity_name, restaurantName: need.restaurant_name,
+      mealName: need.meal_name, feeds: Number(need.feeds ?? 1),
       trackingToken: need.tracking_token_text,
     }));
   } catch (error) {

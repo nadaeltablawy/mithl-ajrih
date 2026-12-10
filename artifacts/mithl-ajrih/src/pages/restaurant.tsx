@@ -11,7 +11,7 @@ import { RoleGate, SpaceBanner, SpaceTag, Tabs, Field, TextInput, ErrorNote, Das
 import { StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { MenuEditor, blankMeal, draftFrom, toInputs, type MealDraft } from "@/components/menu-editor";
-import { errorMessage, errorStatus } from "@/lib/app";
+import { errorMessage, errorStatus, mealUnitLabel, peopleLabel } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 export default function RestaurantPage() {
@@ -46,7 +46,7 @@ function Dashboard() {
     <div className="overflow-x-clip">
       <SpaceBanner role="restaurant">
         <SpaceTag role="restaurant">Restaurant · <span data-testid="text-org-name" className="mx-1">{account.organizationName}</span> · {account.neighborhood}</SpaceTag>
-        <p className="mt-4 text-base sm:text-lg" data-testid="text-capacity">Today: <span className="font-semibold text-[#C9A227] tabular-nums">{kitchen.booked}</span> of <span className="tabular-nums">{kitchen.dailyCapacity}</span> meals booked</p>
+        <p className="mt-4 text-base sm:text-lg" data-testid="text-capacity">Today: <span className="font-semibold text-[#C9A227] tabular-nums">{kitchen.booked}</span> of <span className="tabular-nums">{kitchen.dailyCapacity}</span> people booked</p>
         <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-1000" style={{ width: pct + "%" }} /></div>
       </SpaceBanner>
       <div className="mx-auto max-w-3xl px-4 sm:px-5 py-8 space-y-6 min-w-0">
@@ -101,7 +101,7 @@ function KitchenForm({ kitchen }: { kitchen: Kitchen }) {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState(false);
   const c = Math.floor(Number(cap));
-  const capErr = c > 0 && c < kitchen.booked ? `You already have ${kitchen.booked} meals committed today. Capacity can't go below that.` : "";
+  const capErr = c > 0 && c < kitchen.booked ? `You already have ${kitchen.booked} people committed today. Capacity can't go below that.` : "";
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (busy) return; setOk(false);
     const meals = toInputs(menu);
@@ -125,7 +125,7 @@ function KitchenForm({ kitchen }: { kitchen: Kitchen }) {
       </div>
       {kitchen.meals.length === 0 && <p className="rounded-2xl border border-dashed border-[#C9A227]/60 bg-[#FBF5E4] px-4 py-3 text-sm" data-testid="text-kitchen-unset">Charities only see your kitchen once at least one meal and a daily capacity are saved.</p>}
       <MenuEditor meals={menu} onChange={(m) => { setMenu(m); setOk(false); }} />
-      <Field label="Daily capacity (meals per day)" error={capErr || undefined} hint={"Booked today: " + kitchen.booked}>
+      <Field label="Daily capacity (people per day)" error={capErr || undefined} hint={"People booked today: " + kitchen.booked}>
         <TextInput type="number" inputMode="numeric" min={Math.max(1, kitchen.booked)} value={cap} onChange={(e) => { setCap(e.target.value); setOk(false); }} data-testid="input-capacity" />
       </Field>
       {err && <ErrorNote message={err} />}
@@ -157,7 +157,7 @@ function Meta({ order }: { order: IftarNeed }) {
         <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{order.deliveryPlace}</span>
         <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{order.deliveryTime}</span>
       </div>
-      {order.note && <p className="mt-2 text-sm italic">{order.note}</p>}
+      {order.note && (order.status === "awaiting restaurant" || order.note !== "Demo request — accept this to begin the judges' journey") && <p className="mt-2 text-sm italic">{order.note}</p>}
     </>
   );
 }
@@ -175,7 +175,7 @@ function RequestRow({ order, index }: { order: IftarNeed; index: number }) {
   return (
     <article className="rise rounded-[24px] border-2 border-[#C9A227]/60 bg-[#FFFDF8] p-5 shadow-[var(--shadow-md)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-request-" + order.id}>
       <Meta order={order} />
-      <p className="mt-3 text-sm"><span className="text-2xl font-semibold tabular-nums">{order.mealsTarget}</span> <span className="text-muted-foreground">meals requested</span></p>
+       <p className="mt-3 text-sm"><span className="text-2xl font-semibold tabular-nums">{order.mealsTarget}</span> <span className="text-muted-foreground">{mealUnitLabel(order.mealName, order.mealsTarget)} · {peopleLabel(order.mealsTarget * order.feeds)} requested</span></p>
       {declining ? (
         <div className="mt-4 space-y-3">
           <Field label="Reason (optional)" hint="Shared with the charity."><TextInput value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Fully booked for that time" data-testid={"input-decline-reason-" + order.id} /></Field>
@@ -205,6 +205,7 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
   const [err, setErr] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const cookN = order.mealsToCook ?? order.mealsFunded;
+  const cookPeople = cookN * order.feeds;
 
   const fail = (e: unknown) => { setErr(errorMessage(e)); if (errorStatus(e) === 409) refresh(); };
   const run = async (kind: string, fn: () => Promise<IftarNeed>) => {
@@ -238,15 +239,17 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
     <article className="rise rounded-[24px] border border-[#C9A227]/30 bg-card p-5 shadow-[var(--shadow)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-order-" + order.id}>
       <Meta order={order} />
       <div className="mt-4"><Progress need={order} /></div>
-      {order.photoUrl && <img src={order.photoUrl} alt="Delivery proof" loading="lazy" className="mt-4 max-h-52 w-full rounded-2xl object-cover border border-[#C9A227]/25" data-testid={"img-photo-" + order.id} />}
+      {order.photoUrl && <a href={order.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-4 block w-fit max-w-full">
+        <img src={order.photoUrl} alt="Delivery proof" loading="lazy" className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/25 object-contain" data-testid={"img-photo-" + order.id} />
+      </a>}
 
       <div className="mt-4 space-y-3">
         {order.status === "open" && (
           <>
-            <p className="text-sm text-muted-foreground" data-testid={"text-waiting-" + order.id}>Donors are funding. Funding closes at {order.fundingClosesAt}.</p>
+            <p className="text-sm text-muted-foreground" data-testid={"text-waiting-" + order.id}>Donors are funding. Funding closes {order.demoMode ? order.fundingClosesAt : `at ${order.fundingClosesAt}`}.</p>
             {order.mealsFunded >= 1 && (
               <GhostButton onClick={() => run("close", () => closeFundingEarly(order.id))} disabled={!!busy} className="w-full" data-testid={"button-close-funding-" + order.id}>
-                {busy === "close" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Close funding & cook {order.mealsFunded} funded meals
+                {busy === "close" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Close funding & cook {order.mealsFunded * order.feeds} people
               </GhostButton>
             )}
           </>
@@ -254,14 +257,14 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
         {(order.status === "fully funded" || order.status === "ready to cook") && (
           <>
             <p className="text-sm font-medium" data-testid={"text-cook-count-" + order.id}>
-              {cookN < order.mealsTarget ? `${cookN} of ${order.mealsTarget} funded — cook ${cookN} meals` : `Cook ${cookN} meals`}
+              {cookN < order.mealsTarget ? `${cookPeople} of ${order.mealsTarget * order.feeds} people funded — cook ${cookPeople} people` : `Cook for ${peopleLabel(cookPeople)}`}
             </p>
             <GoldButton onClick={() => run("cook", () => startCooking(order.id))} disabled={!!busy} className="w-full" data-testid={"button-start-cooking-" + order.id}>{busy === "cook" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flame className="h-4 w-4" />} Start cooking</GoldButton>
           </>
         )}
         {order.status === "cooking" && (
           <div className="rounded-2xl bg-[#FBF5E4] p-4 space-y-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"text-cooking-" + order.id}><Flame className="h-4 w-4" /> Cooking {cookN} meals</p>
+            <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"text-cooking-" + order.id}><Flame className="h-4 w-4" /> Cooking {cookN} {mealUnitLabel(order.mealName, cookN)} for {peopleLabel(cookPeople)}</p>
             <p className="text-sm font-medium">Proof of delivery photo</p>
             <p className="text-xs text-muted-foreground">This photo is public on the donor's tracking page. Photograph the meals, not people. No faces, names or addresses.</p>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} data-testid={"input-photo-" + order.id} />

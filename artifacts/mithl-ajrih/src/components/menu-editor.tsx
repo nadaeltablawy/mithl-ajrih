@@ -3,13 +3,14 @@ import { Camera, Loader2, Plus, Trash2, X } from "lucide-react";
 import { requestUploadUrl, type MealOption, type MealOptionInput, type UploadInputContentType } from "@workspace/api-client-react";
 import { Field, TextInput, TextArea } from "./portal";
 
-export type MealDraft = { key: string; id?: number; name: string; description: string; price: string; photoObjectPath: string | null; preview: string | null };
+export type MealDraft = { key: string; id?: number; name: string; description: string; price: string; feeds: number; photoObjectPath: string | null; preview: string | null };
 
 const TYPES: UploadInputContentType[] = ["image/jpeg", "image/png", "image/webp"];
 let seq = 0;
-export const blankMeal = (): MealDraft => ({ key: "m" + ++seq, name: "", description: "", price: "", photoObjectPath: null, preview: null });
+export const blankMeal = (): MealDraft => ({ key: "m" + ++seq, name: "", description: "", price: "", feeds: 1, photoObjectPath: null, preview: null });
 export const draftFrom = (m: MealOption): MealDraft => ({
   key: "m" + ++seq, id: m.id, name: m.name, description: m.description, price: String(m.pricePerMeal),
+  feeds: m.feeds,
   photoObjectPath: m.photoUrl ? m.photoUrl.replace(/^\/api\/storage/, "") : null, preview: m.photoUrl,
 });
 
@@ -22,7 +23,7 @@ export function toInputs(drafts: MealDraft[]): string | MealOptionInput[] {
     if (d.name.trim().length < 2) return `Meal ${i + 1}: add a name (at least 2 characters).`;
     if (d.description.trim().length < 3) return `Meal ${i + 1}: describe what's included.`;
     if (!(p >= 1 && p <= 100000)) return `Meal ${i + 1}: price must be between 1 and 100,000 EGP.`;
-    out.push({ ...(d.id ? { id: d.id } : {}), name: d.name.trim(), description: d.description.trim(), pricePerMeal: p, photoObjectPath: d.photoObjectPath });
+    out.push({ ...(d.id ? { id: d.id } : {}), name: d.name.trim(), description: d.description.trim(), pricePerMeal: p, feeds: d.feeds, photoObjectPath: d.photoObjectPath });
   }
   return out;
 }

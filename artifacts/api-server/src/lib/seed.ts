@@ -1,6 +1,7 @@
 import { pool } from "@workspace/db";
 import { hashPassword } from "./auth";
 import {
+  ACTIVE_CAPACITY_STATUSES,
   addCairoMinutes,
   formatDemoDeliveryTime,
   minutesUntilCairoDateTime,
@@ -15,6 +16,32 @@ export function cairoDate(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
+}
+
+async function getCapacity(
+  client: unknown,
+  restaurantId: number,
+  date: string,
+  excludeNeedId?: number,
+): Promise<{ capacity: number; booked: number; remaining: number }> {
+  const connection = client as {
+    query: (text: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>>; rowCount?: number | null }>;
+  };
+  const restaurant = await connection.query(
+    `SELECT daily_capacity FROM restaurants WHERE id = $1 FOR UPDATE`,
+    [restaurantId],
+  );
+  if (!restaurant.rowCount) return { capacity: 0, booked: 0, remaining: 0 };
+  const bookedResult = await connection.query(
+    `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target) * feeds), 0)::int AS booked
+     FROM iftar_needs
+     WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])
+       AND ($4::int IS NULL OR id <> $4)`,
+    [restaurantId, date, ACTIVE_CAPACITY_STATUSES, excludeNeedId ?? null],
+  );
+  const capacity = Number(restaurant.rows[0].daily_capacity);
+  const booked = Number(bookedResult.rows[0].booked);
+  return { capacity, booked, remaining: Math.max(0, capacity - booked) };
 }
 
 export async function seedToday(): Promise<void> {
@@ -61,18 +88,18 @@ export async function seedToday(): Promise<void> {
     }
 
     // Seed 2 meal options for each fictional restaurant if none exist yet
-    const mealSeed: Array<Array<{ name: string; description: string; price: number }>> = [
+    const mealSeed: Array<Array<{ name: string; description: string; price: number; feeds: number }>> = [
       [
-        { name: "Standard iftar box", description: "Rice, grilled chicken, salad, dates & water", price: 85 },
-        { name: "Family iftar tray", description: "Roast chicken, kabsa rice, soup, salad, dates & juice (feeds 3)", price: 220 },
+        { name: "Standard iftar box", description: "Rice, grilled chicken, salad, dates & water", price: 85, feeds: 1 },
+        { name: "Family iftar tray", description: "Roast chicken, kabsa rice, soup, salad, dates & juice (feeds 3)", price: 220, feeds: 3 },
       ],
       [
-        { name: "Classic koshary box", description: "Koshary, crispy onions, tomato & daqqa sauce, dates & water", price: 75 },
-        { name: "Koshary & grilled kofta meal", description: "Koshary, grilled kofta, tahina, dates & tamarind juice", price: 115 },
+        { name: "Classic koshary box", description: "Koshary, crispy onions, tomato & daqqa sauce, dates & water", price: 75, feeds: 1 },
+        { name: "Koshary & grilled kofta meal", description: "Koshary, grilled kofta, tahina, dates & tamarind juice", price: 115, feeds: 1 },
       ],
       [
-        { name: "Home-style chicken meal", description: "Roast chicken, vermicelli rice, molokhia, dates & water", price: 95 },
-        { name: "Beef fattah iftar box", description: "Slow-cooked beef fattah, garlic tomato sauce, dates & juice", price: 145 },
+        { name: "Home-style chicken meal", description: "Roast chicken, vermicelli rice, molokhia, dates & water", price: 95, feeds: 1 },
+        { name: "Beef fattah iftar box", description: "Slow-cooked beef fattah, garlic tomato sauce, dates & juice", price: 145, feeds: 1 },
       ],
     ];
 
@@ -80,18 +107,24 @@ export async function seedToday(): Promise<void> {
     for (let i = 0; i < restaurantIds.length; i++) {
       const rid = restaurantIds[i];
       const existingOpts = await client.query(
-        `SELECT id FROM meal_options WHERE restaurant_id = $1 AND active = true ORDER BY sort_order ASC, id ASC`,
+        `SELECT id, name FROM meal_options WHERE restaurant_id = $1 AND active = true ORDER BY sort_order ASC, id ASC`,
         [rid],
       );
       if (existingOpts.rowCount) {
+        for (const option of existingOpts.rows) {
+          const seededOption = mealSeed[i].find((m) => m.name === option.name);
+          if (seededOption) {
+            await client.query(`UPDATE meal_options SET feeds = $1 WHERE id = $2`, [seededOption.feeds, option.id]);
+          }
+        }
         mealOptionIds.push(existingOpts.rows.map((r: { id: number }) => Number(r.id)));
       } else {
         const ids: number[] = [];
         for (const [sortOrder, opt] of mealSeed[i].entries()) {
           const ins = await client.query(
-            `INSERT INTO meal_options (restaurant_id, name, description, price_per_meal, sort_order, active)
-             VALUES ($1, $2, $3, $4, $5, true) RETURNING id`,
-            [rid, opt.name, opt.description, opt.price, sortOrder],
+            `INSERT INTO meal_options (restaurant_id, name, description, price_per_meal, feeds, sort_order, active)
+             VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING id`,
+            [rid, opt.name, opt.description, opt.price, opt.feeds, sortOrder],
           );
           ids.push(Number(ins.rows[0].id));
         }
@@ -110,23 +143,12 @@ export async function seedToday(): Promise<void> {
       [[date, nextCairoDate(date)], demoDate],
     );
     if (!existingNeeds.rowCount) {
-      // Seed today's demo so every state is represented:
-      // Al-Noor + Bait El Ful:
-      //   1) Awaiting restaurant (40 meals, Family iftar tray 220 EGP)
-      //   2) Open partly funded (200 meals, Standard iftar box 85 EGP, 120 funded)
-      //   3) Fully funded ready to cook (100 meals, Standard iftar box 85 EGP, 100 funded)
-      //   -> Bait El Ful booked = 340 / 500 (160 free today!)
-      // Plus other fictional charities Open for donors
+      // Seed a small, varied demo set while keeping every restaurant within capacity.
       const needs = [
         {
-          c: 0, r: 0, m: 1, target: 40, funded: 0, status: "awaiting restaurant",
+          c: 0, r: 0, m: 1, target: 10, funded: 0, status: "awaiting restaurant",
           place: "Shubra community hall", hhmm: demoTime,
-          note: "Family trays for larger households in Shubra",
-        },
-        {
-          c: 0, r: 0, m: 0, target: 200, funded: 120, status: "open",
-          place: "Shubra mosque courtyard", hhmm: demoTime,
-          note: "Families and elders gathering at Shubra courtyard",
+          note: "Demo request — accept this to begin the judges' journey",
         },
         {
           c: 0, r: 0, m: 0, target: 100, funded: 100, status: "fully funded",
@@ -134,7 +156,7 @@ export async function seedToday(): Promise<void> {
           note: "Ready for evening kitchen prep in Shubra",
         },
         {
-          c: 1, r: 1, m: 0, target: 180, funded: 70, status: "open",
+          c: 1, r: 1, m: 0, target: 100, funded: 40, status: "open",
           place: "Imbaba community center", hhmm: demoTime,
           note: "Evening iftar table for Imbaba families",
         },
@@ -159,14 +181,14 @@ export async function seedToday(): Promise<void> {
         const result = await client.query(
           `INSERT INTO iftar_needs (
              charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
-             date, meals_target, meals_funded, meals_to_cook, price_per_meal,
+             date, meals_target, meals_funded, meals_to_cook, feeds, price_per_meal,
              delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode, accepted_at, funded_at
            )
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true,$16,$17) RETURNING id`,
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true,$17,$18) RETURNING id`,
           [
             charityIds[n.c], restaurantIds[n.r], optId, opt.name, opt.description,
-            demoDate, n.target, n.funded, mealsToCook, opt.price,
-            n.place, formatDemoDeliveryTime(demoDate, n.hhmm), n.hhmm, n.note, n.status, acceptedAt, fundedAt,
+             demoDate, n.target, n.funded, mealsToCook, opt.feeds, opt.price,
+             n.place, formatDemoDeliveryTime(demoDate, n.hhmm), n.hhmm, n.note, n.status, acceptedAt, fundedAt,
           ],
         );
         let remaining = n.funded;
@@ -191,6 +213,7 @@ export async function seedToday(): Promise<void> {
         await client.query(
           `UPDATE iftar_needs
            SET meal_option_id = $1,
+                feeds = COALESCE((SELECT mo.feeds FROM meal_options mo WHERE mo.id = $1), 1),
                meal_name = CASE WHEN meal_name = 'Standard iftar box' AND $2 <> 'Standard iftar box' THEN $2 ELSE meal_name END,
                meal_description = CASE WHEN meal_description = '' THEN $3 ELSE meal_description END,
                accepted_at = CASE WHEN status <> 'awaiting restaurant' AND accepted_at IS NULL THEN NOW() ELSE accepted_at END,
@@ -210,83 +233,279 @@ export async function seedToday(): Promise<void> {
          AND c.name = ANY($1::text[]) AND r.name = ANY($2::text[])`,
       [charities.map((c) => c[0]), restaurants.map((r) => r[0])],
     );
-
-    // Keep at least three fundable Open demo needs and one Bait El Ful request for judges.
-    const openCount = await client.query(
-      `SELECT COUNT(*)::int AS count FROM iftar_needs
-       WHERE demo_mode = true AND status = 'open' AND meals_funded < meals_target
-         AND date BETWEEN $1 AND $2`,
-      [date, nextCairoDate(date)],
+    await client.query(
+      `UPDATE iftar_needs n SET feeds = COALESCE(mo.feeds, 1)
+       FROM meal_options mo
+       WHERE n.meal_option_id = mo.id AND n.demo_mode = true AND n.feeds = 1
+         AND n.meal_name = 'Family iftar tray' AND mo.feeds = 3`,
     );
-    let missingOpen = Math.max(0, 3 - Number(openCount.rows[0].count));
-    let openIndex = 0;
-    while (missingOpen > 0) {
-      const restaurantIndex = openIndex % restaurantIds.length;
-      const option = mealSeed[restaurantIndex][0];
-      const target = 10;
-      await client.query(
-        `INSERT INTO iftar_needs (
-           charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
-           meals_target, meals_funded, price_per_meal, delivery_place, delivery_time,
-           delivery_time_hhmm, note, status, demo_mode, accepted_at
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,'open',true,NOW())`,
-        [
-          charityIds[openIndex % charityIds.length],
-          restaurantIds[restaurantIndex],
-          mealOptionIds[restaurantIndex][0],
-          option.name,
-          option.description,
-          demoDate,
-          target,
-          option.price,
-          `${charities[openIndex % charities.length][1]} community iftar`,
-          formatDemoDeliveryTime(demoDate, demoTime),
-          demoTime,
-          "Demo iftar need — ready for donors to fund",
-        ],
-      );
-      missingOpen--;
-      openIndex++;
+
+    // Collapse duplicate seeded Open rows without dropping their donations.
+    const openRows = await client.query(
+      `SELECT id, date::text AS date, charity_id, restaurant_id, meal_option_id,
+         delivery_place, meals_target, meals_funded
+       FROM iftar_needs
+       WHERE demo_mode = true AND status = 'open' AND date BETWEEN $1::date AND $1::date + 14
+       ORDER BY date, charity_id, restaurant_id, meal_option_id, delivery_place, meals_funded DESC, id`,
+      [date],
+    );
+    const openGroups = new Map<string, typeof openRows.rows>();
+    for (const row of openRows.rows) {
+      const key = [row.charity_id, row.restaurant_id, row.meal_option_id, row.delivery_place].join("|");
+      openGroups.set(key, [...(openGroups.get(key) ?? []), row]);
+    }
+    for (const group of openGroups.values()) {
+      for (const duplicate of group.slice(1)) {
+        if (Number(duplicate.meals_funded) > 0) {
+          await client.query(
+            `UPDATE iftar_needs SET status = 'ready to cook', meals_to_cook = meals_funded,
+               funding_closed_at = COALESCE(funding_closed_at, NOW())
+             WHERE id = $1 AND status = 'open' AND demo_mode = true`,
+            [duplicate.id],
+          );
+        } else {
+          await client.query(
+            `UPDATE iftar_needs SET status = 'not funded', meals_to_cook = 0,
+               funding_closed_at = COALESCE(funding_closed_at, NOW())
+             WHERE id = $1 AND status = 'open' AND demo_mode = true`,
+            [duplicate.id],
+          );
+        }
+      }
     }
 
-    const awaitingCheck = await client.query(
+    // Keep exactly one demo request awaiting Bait El Ful; retire duplicate pending copies.
+    const baitAwaiting = await client.query(
       `SELECT id FROM iftar_needs
        WHERE demo_mode = true AND restaurant_id = $1 AND status = 'awaiting restaurant'
-         AND date BETWEEN $2 AND $3 LIMIT 1`,
-      [restaurantIds[0], date, nextCairoDate(date)],
+       ORDER BY (charity_id = $2) DESC, date DESC, id DESC`,
+      [restaurantIds[0], charityIds[0]],
     );
-    if (!awaitingCheck.rowCount) {
+    for (const duplicate of baitAwaiting.rows.slice(1)) {
       await client.query(
-        `INSERT INTO iftar_needs (
-           charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
-           meals_target, meals_funded, price_per_meal, delivery_place, delivery_time,
-           delivery_time_hhmm, note, status, demo_mode
-         ) VALUES ($1,$2,$3,$4,$5,$6,10,0,$7,$8,$9,$10,$11,'awaiting restaurant',true)`,
-        [
-          charityIds[0], restaurantIds[0], mealOptionIds[0][1], mealSeed[0][1].name,
-          mealSeed[0][1].description, demoDate, mealSeed[0][1].price,
-          "Shubra community hall", formatDemoDeliveryTime(demoDate, demoTime), demoTime,
-          "Demo request — accept this to begin the judges' journey",
-        ],
+        `UPDATE iftar_needs SET status = 'cancelled'
+         WHERE id = $1 AND status = 'awaiting restaurant' AND demo_mode = true`,
+        [duplicate.id],
+      );
+    }
+    if (baitAwaiting.rowCount) {
+      await client.query(
+        `UPDATE iftar_needs SET note = 'Demo request — accept this to begin the judges'' journey'
+         WHERE id = $1 AND demo_mode = true AND status = 'awaiting restaurant'`,
+        [baitAwaiting.rows[0].id],
       );
     }
 
-    // Reopen only demo Open/Awaiting needs whose cutoff has passed by moving their schedule forward.
+    // Reconcile legacy demo overbooking by closing only demo Open requests. Funded portions stay cookable.
+    const overbookedDates = await client.query(
+      `SELECT n.restaurant_id AS "restaurantId", n.date::text AS date,
+         r.daily_capacity AS capacity,
+         SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)::int AS booked
+       FROM iftar_needs n JOIN restaurants r ON r.id = n.restaurant_id
+       WHERE n.date BETWEEN $1 AND $2 AND n.status = ANY($3::text[])
+       GROUP BY n.restaurant_id, n.date, r.daily_capacity
+       HAVING SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds) > r.daily_capacity`,
+      [date, nextCairoDate(date), ACTIVE_CAPACITY_STATUSES],
+    );
+    for (const day of overbookedDates.rows) {
+      let booked = Number(day.booked);
+      const open = await client.query(
+        `SELECT id, meals_target AS target, meals_funded AS funded, feeds
+         FROM iftar_needs
+         WHERE demo_mode = true AND restaurant_id = $1 AND date = $2 AND status = 'open'
+         ORDER BY (meals_funded = 0) DESC, (meals_target - meals_funded) * feeds DESC, id DESC`,
+        [day.restaurantId, day.date],
+      );
+      for (const row of open.rows) {
+        if (booked <= Number(day.capacity)) break;
+        const target = Number(row.target) * Number(row.feeds);
+        const funded = Number(row.funded) * Number(row.feeds);
+        if (Number(row.funded) > 0) {
+          await client.query(
+            `UPDATE iftar_needs SET status = 'ready to cook', meals_to_cook = meals_funded,
+               funding_closed_at = COALESCE(funding_closed_at, NOW())
+             WHERE id = $1 AND status = 'open' AND demo_mode = true`,
+            [row.id],
+          );
+          booked -= target - funded;
+        } else {
+          await client.query(
+            `UPDATE iftar_needs SET status = 'not funded', meals_to_cook = 0,
+               funding_closed_at = COALESCE(funding_closed_at, NOW())
+             WHERE id = $1 AND status = 'open' AND demo_mode = true`,
+            [row.id],
+          );
+          booked -= target;
+        }
+      }
+      if (booked > Number(day.capacity)) {
+        const awaiting = await client.query(
+          `SELECT id, meals_target AS target, feeds
+           FROM iftar_needs WHERE demo_mode = true AND restaurant_id = $1 AND date = $2
+             AND status = 'awaiting restaurant'
+           ORDER BY id DESC`,
+          [day.restaurantId, day.date],
+        );
+        for (const row of awaiting.rows) {
+          if (booked <= Number(day.capacity)) break;
+          const currentTarget = Number(row.target);
+          const feeds = Number(row.feeds);
+          const reducibleTo = Math.max(1, Math.floor((currentTarget * feeds - (booked - Number(day.capacity))) / feeds));
+          if (reducibleTo < currentTarget) {
+            await client.query(`UPDATE iftar_needs SET meals_target = $1 WHERE id = $2 AND meals_funded = 0`, [reducibleTo, row.id]);
+            booked -= (currentTarget - reducibleTo) * feeds;
+          }
+        }
+      }
+    }
+
+    // Roll only active demo requests whose cutoff has arrived; leave completed statuses and donations untouched.
     const expiringDemo = await client.query(
-      `SELECT id, date::text AS date, delivery_time_hhmm AS time
+      `SELECT id, restaurant_id AS "restaurantId", meals_target AS target, feeds,
+         date::text AS date, delivery_time_hhmm AS time
        FROM iftar_needs
        WHERE demo_mode = true AND status IN ('open', 'awaiting restaurant')`,
-      [],
     );
     for (const row of expiringDemo.rows) {
       if (minutesUntilCairoDateTime(String(row.date), String(row.time)) > 120) continue;
-      const next = addCairoMinutes(240);
+      const schedule = addCairoMinutes(240);
+      let scheduledDate = schedule.date;
+      let hasCapacity = false;
+      for (let offset = 0; offset < 14; offset++) {
+        const booking = await getCapacity(client, Number(row.restaurantId), scheduledDate, Number(row.id));
+        if (booking.remaining >= Number(row.target) * Number(row.feeds)) {
+          hasCapacity = true;
+          break;
+        }
+        scheduledDate = nextCairoDate(scheduledDate);
+      }
+      if (!hasCapacity) continue;
       await client.query(
         `UPDATE iftar_needs SET date = $1, delivery_time_hhmm = $2,
            delivery_time = $3, funding_closed_at = NULL
          WHERE id = $4 AND demo_mode = true AND status IN ('open', 'awaiting restaurant')`,
-        [next.date, next.time, formatDemoDeliveryTime(next.date, next.time), row.id],
+        [scheduledDate, schedule.time, formatDemoDeliveryTime(scheduledDate, schedule.time), row.id],
       );
+    }
+
+    // Keep exactly three varied Open demo options where capacity permits. Reuse an expired empty row first.
+    const openSlots = [
+      { c: 1, r: 1, m: 0, place: "Imbaba community center", note: "Evening iftar table for Imbaba families" },
+      { c: 2, r: 2, m: 0, place: "Ain Shams neighborhood kitchen", note: "Daily warm meals for Ain Shams neighbors" },
+      { c: 3, r: 1, m: 1, place: "Sayeda Zeinab community courtyard", note: "Workers and passersby before Maghrib" },
+    ];
+    const activeOpen = await client.query(
+      `SELECT id, charity_id AS charity, meal_option_id AS meal, restaurant_id AS restaurant, delivery_place AS place
+       FROM iftar_needs WHERE demo_mode = true AND status = 'open'
+         AND meals_funded < meals_target AND date BETWEEN $1::date AND $1::date + 14
+       ORDER BY meals_funded DESC, id`,
+      [date],
+    );
+    let missingOpen = Math.max(0, 3 - new Set(activeOpen.rows.map((row) => Number(row.charity))).size);
+    for (const slot of openSlots) {
+      if (missingOpen <= 0) break;
+      const charityId = charityIds[slot.c];
+      const restaurantId = restaurantIds[slot.r];
+      const meal = mealSeed[slot.r][slot.m];
+      const mealOptionId = mealOptionIds[slot.r][slot.m];
+      const alreadyExists = activeOpen.rows.some((row) =>
+        Number(row.charity) === charityId && Number(row.meal) === mealOptionId &&
+        Number(row.restaurant) === restaurantId && String(row.place) === slot.place);
+      if (alreadyExists) continue;
+
+      const booking = await getCapacity(client, restaurantId, demoDate);
+      const maxUnits = Math.floor(booking.remaining / meal.feeds);
+      if (maxUnits < 1) continue;
+      const target = Math.min(10, maxUnits);
+      const reusable = await client.query(
+        `SELECT id FROM iftar_needs n
+         WHERE n.demo_mode = true AND n.status = 'not funded' AND n.meals_funded = 0
+           AND n.restaurant_id = $1 AND NOT EXISTS (SELECT 1 FROM donations d WHERE d.need_id = n.id)
+         ORDER BY n.date DESC, n.id DESC LIMIT 1`,
+        [restaurantId],
+      );
+      const values = [
+        charityId, restaurantId, mealOptionId, meal.name, meal.description, demoDate,
+        target, meal.feeds, meal.price, slot.place,
+        formatDemoDeliveryTime(demoDate, demoTime), demoTime, slot.note,
+      ];
+      if (reusable.rowCount) {
+        await client.query(
+          `UPDATE iftar_needs SET charity_id=$1, restaurant_id=$2, meal_option_id=$3,
+             meal_name=$4, meal_description=$5, date=$6, meals_target=$7, meals_funded=0,
+             meals_to_cook=NULL, feeds=$8, price_per_meal=$9, delivery_place=$10,
+             delivery_time=$11, delivery_time_hhmm=$12, note=$13, status='open',
+             accepted_at=NOW(), funded_at=NULL, funding_closed_at=NULL, received_at=NULL
+           WHERE id=$14`,
+          [...values, reusable.rows[0].id],
+        );
+      } else {
+        await client.query(
+          `INSERT INTO iftar_needs (
+             charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
+             meals_target, meals_funded, feeds, price_per_meal, delivery_place, delivery_time,
+             delivery_time_hhmm, note, status, demo_mode, accepted_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,'open',true,NOW())`,
+          values,
+        );
+      }
+      missingOpen--;
+      activeOpen.rows.push({ charity: charityId, meal: mealOptionId, restaurant: restaurantId, place: slot.place });
+    }
+
+    // Create one compact Bait El Ful request only when its people-capacity allows it.
+    const finalAwaiting = await client.query(
+      `SELECT id FROM iftar_needs
+       WHERE demo_mode = true AND restaurant_id = $1 AND status = 'awaiting restaurant'
+       ORDER BY (charity_id = $2) DESC, date DESC, id DESC LIMIT 1`,
+      [restaurantIds[0], charityIds[0]],
+    );
+    if (!finalAwaiting.rowCount) {
+      const meal = mealSeed[0][1];
+      let awaitingDate = demoDate;
+      let booking = await getCapacity(client, restaurantIds[0], awaitingDate);
+      let hasCapacity = booking.remaining >= meal.feeds;
+      for (let offset = 0; !hasCapacity && offset < 14; offset++) {
+        awaitingDate = nextCairoDate(awaitingDate);
+        booking = await getCapacity(client, restaurantIds[0], awaitingDate);
+        hasCapacity = booking.remaining >= meal.feeds;
+      }
+      const target = Math.min(10, Math.floor(booking.remaining / meal.feeds));
+      if (hasCapacity && target > 0) {
+        const reusable = await client.query(
+          `SELECT id FROM iftar_needs n
+           WHERE n.demo_mode = true AND n.status = 'not funded' AND n.meals_funded = 0
+             AND n.restaurant_id = $1 AND NOT EXISTS (SELECT 1 FROM donations d WHERE d.need_id = n.id)
+           ORDER BY n.date DESC, n.id DESC LIMIT 1`,
+          [restaurantIds[0]],
+        );
+        const values = [
+          charityIds[0], restaurantIds[0], mealOptionIds[0][1], meal.name, meal.description,
+          awaitingDate, target, meal.feeds, meal.price, "Shubra community hall",
+          formatDemoDeliveryTime(awaitingDate, demoTime), demoTime,
+          "Demo request — accept this to begin the judges' journey",
+        ];
+        if (reusable.rowCount) {
+          await client.query(
+            `UPDATE iftar_needs SET charity_id=$1, restaurant_id=$2, meal_option_id=$3,
+               meal_name=$4, meal_description=$5, date=$6, meals_target=$7, meals_funded=0,
+               meals_to_cook=NULL, feeds=$8, price_per_meal=$9, delivery_place=$10,
+               delivery_time=$11, delivery_time_hhmm=$12, note=$13, status='awaiting restaurant',
+               accepted_at=NULL, funded_at=NULL, funding_closed_at=NULL, received_at=NULL
+             WHERE id=$14`,
+            [...values, reusable.rows[0].id],
+          );
+        } else {
+          await client.query(
+            `INSERT INTO iftar_needs (
+               charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
+               meals_target, meals_funded, feeds, price_per_meal, delivery_place, delivery_time,
+               delivery_time_hhmm, note, status, demo_mode
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,'awaiting restaurant',true)`,
+            values,
+          );
+        }
+      }
     }
 
     // Ensure the 2 demo accounts exist

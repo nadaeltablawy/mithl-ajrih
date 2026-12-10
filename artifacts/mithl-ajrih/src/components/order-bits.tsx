@@ -14,12 +14,14 @@ export function StagePill({ need }: { need: IftarNeed }) {
 }
 export function Progress({ need }: { need: IftarNeed }) {
   const pct = Math.min(100, Math.round((need.mealsFunded / Math.max(1, need.mealsTarget)) * 100));
+  const fundedPeople = need.mealsFunded * need.feeds;
+  const targetPeople = need.mealsTarget * need.feeds;
   return (
     <div>
-      <div className="h-2 overflow-hidden rounded-full bg-[#EFE6D2]" role="progressbar" aria-valuenow={need.mealsFunded} aria-valuemin={0} aria-valuemax={need.mealsTarget}>
+      <div className="h-2 overflow-hidden rounded-full bg-[#EFE6D2]" role="progressbar" aria-valuenow={fundedPeople} aria-valuemin={0} aria-valuemax={targetPeople}>
         <div className="h-full rounded-full bg-gradient-to-r from-[#B8901C] to-[#D9B648] transition-[width] duration-1000" style={{ width: pct + "%" }} />
       </div>
-      <p className="mt-1.5 text-sm" data-testid={"text-funded-" + need.id}><span className="font-semibold tabular-nums">{need.mealsFunded}</span><span className="text-muted-foreground"> / {need.mealsTarget} meals funded</span></p>
+      <p className="mt-1.5 text-sm" data-testid={"text-funded-" + need.id}><span className="font-semibold tabular-nums">{fundedPeople}</span><span className="text-muted-foreground"> / {targetPeople} people funded</span></p>
     </div>
   );
 }

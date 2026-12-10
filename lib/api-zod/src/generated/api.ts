@@ -107,6 +107,10 @@ export const SignOutResponse = zod.object({
 })
 
 
+export const getCharityDashboardResponseNeedsItemFeedsMin = 1;
+
+
+
 export const GetCharityDashboardResponse = zod.object({
   "account": zod.object({
   "id": zod.int(),
@@ -135,6 +139,7 @@ export const GetCharityDashboardResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(getCharityDashboardResponseNeedsItemFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -181,6 +186,10 @@ export const PostNeedBody = zod.object({
   "note": zod.string().max(postNeedBodyNoteMax)
 })
 
+export const postNeedResponseFeedsMin = 1;
+
+
+
 export const PostNeedResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -198,6 +207,7 @@ export const PostNeedResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(postNeedResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -227,6 +237,10 @@ export const CancelNeedParams = zod.object({
   "id": zod.coerce.number().int().min(cancelNeedPathIdMin)
 })
 
+export const cancelNeedResponseFeedsMin = 1;
+
+
+
 export const CancelNeedResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -244,6 +258,7 @@ export const CancelNeedResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(cancelNeedResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -273,6 +288,10 @@ export const ConfirmReceivedParams = zod.object({
   "id": zod.coerce.number().int().min(confirmReceivedPathIdMin)
 })
 
+export const confirmReceivedResponseFeedsMin = 1;
+
+
+
 export const ConfirmReceivedResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -290,6 +309,7 @@ export const ConfirmReceivedResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(confirmReceivedResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -311,6 +331,10 @@ export const ConfirmReceivedResponse = zod.object({
 })
 
 
+export const listAvailableRestaurantsResponseMealsItemFeedsMin = 1;
+
+
+
 export const ListAvailableRestaurantsResponseItem = zod.object({
   "id": zod.int(),
   "name": zod.string(),
@@ -324,10 +348,17 @@ export const ListAvailableRestaurantsResponseItem = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "pricePerMeal": zod.int(),
+  "feeds": zod.int().min(listAvailableRestaurantsResponseMealsItemFeedsMin),
   "photoUrl": zod.string().nullable()
 }))
 })
 export const ListAvailableRestaurantsResponse = zod.array(ListAvailableRestaurantsResponseItem)
+
+
+export const getRestaurantDashboardResponseKitchenMealsItemFeedsMin = 1;
+
+export const getRestaurantDashboardResponseOrdersItemFeedsMin = 1;
+
 
 
 export const GetRestaurantDashboardResponse = zod.object({
@@ -354,6 +385,7 @@ export const GetRestaurantDashboardResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "pricePerMeal": zod.int(),
+  "feeds": zod.int().min(getRestaurantDashboardResponseKitchenMealsItemFeedsMin),
   "photoUrl": zod.string().nullable()
 }))
 }),
@@ -374,6 +406,7 @@ export const GetRestaurantDashboardResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(getRestaurantDashboardResponseOrdersItemFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -410,6 +443,9 @@ export const updateKitchenBodyMealsItemDescriptionMax = 300;
 export const updateKitchenBodyMealsItemPricePerMealMin = 1;
 export const updateKitchenBodyMealsItemPricePerMealMax = 100000;
 
+export const updateKitchenBodyMealsItemFeedsDefault = 1;
+export const updateKitchenBodyMealsItemFeedsMin = 1;
+
 export const updateKitchenBodyMealsItemPhotoObjectPathMax = 200;
 
 export const updateKitchenBodyMealsMin = 1;
@@ -424,9 +460,14 @@ export const UpdateKitchenBody = zod.object({
   "name": zod.string().min(updateKitchenBodyMealsItemNameMin).max(updateKitchenBodyMealsItemNameMax),
   "description": zod.string().min(updateKitchenBodyMealsItemDescriptionMin).max(updateKitchenBodyMealsItemDescriptionMax),
   "pricePerMeal": zod.int().min(updateKitchenBodyMealsItemPricePerMealMin).max(updateKitchenBodyMealsItemPricePerMealMax),
+  "feeds": zod.int().min(updateKitchenBodyMealsItemFeedsMin).default(updateKitchenBodyMealsItemFeedsDefault),
   "photoObjectPath": zod.string().max(updateKitchenBodyMealsItemPhotoObjectPathMax).nullish()
 })).min(updateKitchenBodyMealsMin).max(updateKitchenBodyMealsMax)
 })
+
+export const updateKitchenResponseMealsItemFeedsMin = 1;
+
+
 
 export const UpdateKitchenResponse = zod.object({
   "id": zod.int(),
@@ -441,6 +482,7 @@ export const UpdateKitchenResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "pricePerMeal": zod.int(),
+  "feeds": zod.int().min(updateKitchenResponseMealsItemFeedsMin),
   "photoUrl": zod.string().nullable()
 }))
 })
@@ -453,6 +495,10 @@ export const acceptOrderPathIdMin = 1;
 export const AcceptOrderParams = zod.object({
   "id": zod.coerce.number().int().min(acceptOrderPathIdMin)
 })
+
+export const acceptOrderResponseFeedsMin = 1;
+
+
 
 export const AcceptOrderResponse = zod.object({
   "id": zod.int(),
@@ -471,6 +517,7 @@ export const AcceptOrderResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(acceptOrderResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -508,6 +555,10 @@ export const DeclineOrderBody = zod.object({
   "reason": zod.string().max(declineOrderBodyReasonMax).optional()
 })
 
+export const declineOrderResponseFeedsMin = 1;
+
+
+
 export const DeclineOrderResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -525,6 +576,7 @@ export const DeclineOrderResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(declineOrderResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -554,6 +606,10 @@ export const CloseFundingEarlyParams = zod.object({
   "id": zod.coerce.number().int().min(closeFundingEarlyPathIdMin)
 })
 
+export const closeFundingEarlyResponseFeedsMin = 1;
+
+
+
 export const CloseFundingEarlyResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -571,6 +627,7 @@ export const CloseFundingEarlyResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(closeFundingEarlyResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -600,6 +657,10 @@ export const StartCookingParams = zod.object({
   "id": zod.coerce.number().int().min(startCookingPathIdMin)
 })
 
+export const startCookingResponseFeedsMin = 1;
+
+
+
 export const StartCookingResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -617,6 +678,7 @@ export const StartCookingResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(startCookingResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -655,6 +717,10 @@ export const MarkDeliveredBody = zod.object({
   "objectPath": zod.string().min(markDeliveredBodyObjectPathMin).max(markDeliveredBodyObjectPathMax)
 })
 
+export const markDeliveredResponseFeedsMin = 1;
+
+
+
 export const MarkDeliveredResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -672,6 +738,7 @@ export const MarkDeliveredResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(markDeliveredResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -721,6 +788,10 @@ export const TrackIftarParams = zod.object({
   "token": zod.uuid()
 })
 
+export const trackIftarResponseFeedsMin = 1;
+
+
+
 export const TrackIftarResponse = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -738,6 +809,7 @@ export const TrackIftarResponse = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(trackIftarResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -762,6 +834,10 @@ export const TrackIftarResponse = zod.object({
 /**
  * @summary Today's Cairo iftar needs visible to donors
  */
+export const listNeedsResponseFeedsMin = 1;
+
+
+
 export const ListNeedsResponseItem = zod.object({
   "id": zod.int(),
   "charityName": zod.string(),
@@ -779,6 +855,7 @@ export const ListNeedsResponseItem = zod.object({
   "mealsTarget": zod.int(),
   "mealsFunded": zod.int(),
   "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(listNeedsResponseFeedsMin),
   "deliveryPlace": zod.string(),
   "deliveryTime": zod.string(),
   "deliveryTimeHhmm": zod.string(),
@@ -806,6 +883,7 @@ export const ListNeedsResponse = zod.array(ListNeedsResponseItem)
  */
 export const GetSummaryResponse = zod.object({
   "mealsFunded": zod.int(),
+  "peopleFed": zod.int(),
   "donorsCount": zod.int(),
   "fullyFundedNeeds": zod.int(),
   "date": zod.string()
@@ -835,6 +913,10 @@ export const CreateDonationBody = zod.object({
   "requestId": zod.string().min(createDonationBodyRequestIdMin).max(createDonationBodyRequestIdMax)
 })
 
+export const createDonationResponseFeedsMin = 1;
+
+
+
 export const CreateDonationResponse = zod.object({
   "id": zod.int(),
   "needId": zod.int(),
@@ -844,6 +926,8 @@ export const CreateDonationResponse = zod.object({
   "createdAt": zod.string(),
   "charityName": zod.string(),
   "restaurantName": zod.string(),
+  "mealName": zod.string(),
+  "feeds": zod.int().min(createDonationResponseFeedsMin),
   "trackingToken": zod.string()
 })
 
