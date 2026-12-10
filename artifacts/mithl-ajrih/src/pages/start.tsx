@@ -49,6 +49,10 @@ export default function Start() {
         </div>
       </section>
 
+      <p className="mx-auto mt-3 max-w-5xl px-5 text-xs text-muted-foreground" data-testid="text-demo-mode-note">
+        Demo mode: times adjust so you can try the full journey anytime.
+      </p>
+
       <section className="mx-auto max-w-5xl px-5 pt-14 sm:pt-16">
         <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">How do you want to help?</h2>
         <div className="mt-6 grid gap-4 md:grid-cols-3">

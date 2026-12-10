@@ -31,6 +31,9 @@ export interface IftarNeed {
   deliveryTimeHhmm: string;
   fundingClosesAt: string;
   fundingClosed: boolean;
+  demoMode: boolean;
+  /** @nullable */
+  demoMinutesUntilDelivery: number | null;
   note: string;
   status: IftarNeedStatus;
   /** @nullable */

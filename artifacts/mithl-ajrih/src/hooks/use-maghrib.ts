@@ -9,9 +9,15 @@ function cairoMinutes(d: Date) {
   return h * 60 + m;
 }
 
-export function useMaghrib() {
+export function useMaghrib(demoMinutesUntilDelivery?: number | null) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 20000); return () => clearInterval(t); }, []);
+  if (demoMinutesUntilDelivery != null) {
+    const elapsed = Math.max(0, Math.floor((Date.now() - now.getTime()) / 60000));
+    const left = Math.max(0, demoMinutesUntilDelivery - elapsed);
+    const h = Math.floor(left / 60), m = left % 60;
+    return { passed: false, label: "Maghrib in " + (h ? h + "h " : "") + m + "m" };
+  }
   const mins = cairoMinutes(now);
   const left = MAGHRIB_MIN - mins;
   if (left <= 0) return { passed: true, label: "Maghrib has passed in Cairo" };

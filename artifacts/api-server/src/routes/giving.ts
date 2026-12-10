@@ -10,11 +10,14 @@ import {
 } from "@workspace/api-zod";
 import { seedToday, cairoDate } from "../lib/seed";
 import {
+  addCairoMinutes,
   cairoNowMinutes,
   cutoffMinutes,
   DONOR_VISIBLE_STATUSES,
+  formatDemoDeliveryTime,
   fetchNeedByToken,
   fetchVerifiedNeedsForDate,
+  minutesUntilCairoDateTime,
   syncExpiredCutoffs,
 } from "../lib/needs";
 
@@ -64,6 +67,7 @@ router.get("/track/:token", async (req, res): Promise<void> => {
 });
 
 router.post("/donations", async (req, res): Promise<void> => {
+  await seedToday();
   const parsed = CreateDonationBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Choose a valid whole number of meals and a name of at most 80 characters." });
@@ -104,8 +108,19 @@ router.post("/donations", async (req, res): Promise<void> => {
       return;
     }
 
-    // Enforce 2-hour funding cutoff atomically inside the lock
-    if (need.status === "open" && need.date_text === date) {
+    const demoMode = Boolean(need.demo_mode);
+    // Demo fixtures roll their schedule forward at cutoff; real needs keep the fixed Cairo cutoff.
+    if (demoMode && need.status === "open" &&
+        minutesUntilCairoDateTime(String(need.date_text), String(need.delivery_time_hhmm || "16:45")) <= 120) {
+      const next = addCairoMinutes(240);
+      await client.query(
+        `UPDATE iftar_needs SET date = $1, delivery_time_hhmm = $2, delivery_time = $3,
+           funding_closed_at = NULL WHERE id = $4 AND demo_mode = true AND status = 'open'`,
+        [next.date, next.time, formatDemoDeliveryTime(next.date, next.time), need.id],
+      );
+      need.date_text = next.date;
+      need.delivery_time_hhmm = next.time;
+    } else if (!demoMode && need.status === "open" && need.date_text === date) {
       const cutoff = cutoffMinutes(String(need.delivery_time_hhmm || "16:45"));
       if (cairoNowMinutes() >= cutoff) {
         const nextStatus = need.meals_funded > 0 ? "ready to cook" : "not funded";
@@ -120,7 +135,7 @@ router.post("/donations", async (req, res): Promise<void> => {
     }
 
     const remaining = need.meals_target - need.meals_funded;
-    if (need.date_text !== date || need.status !== "open" || remaining < input.meals) {
+    if ((!demoMode && need.date_text !== date) || need.status !== "open" || remaining < input.meals) {
       await client.query("ROLLBACK");
       res.status(409).json({
         error: remaining > 0 && need.status === "open"

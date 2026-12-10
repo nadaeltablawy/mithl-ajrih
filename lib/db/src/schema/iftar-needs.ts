@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, date, timestamp, uuid, check } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, date, timestamp, uuid, boolean, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { charitiesTable } from "./charities";
@@ -22,6 +22,7 @@ export const iftarNeedsTable = pgTable("iftar_needs", {
   deliveryTimeHhmm: text("delivery_time_hhmm").notNull().default("16:45"),
   note: text("note").notNull().default(""),
   status: text("status").notNull().default("open"),
+  demoMode: boolean("demo_mode").notNull().default(false),
   declineReason: text("decline_reason"),
   photoObjectPath: text("photo_object_path"),
   trackingToken: uuid("tracking_token").notNull().defaultRandom().unique(),

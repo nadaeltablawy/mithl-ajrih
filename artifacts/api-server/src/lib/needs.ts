@@ -29,6 +29,56 @@ export function cairoNowMinutes(): number {
   return (hour === 24 ? 0 : hour) * 60 + minute;
 }
 
+function cairoClockNow() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  return {
+    year: Number(get("year")),
+    month: Number(get("month")),
+    day: Number(get("day")),
+    hour: Number(get("hour")),
+    minute: Number(get("minute")),
+  };
+}
+
+function pseudoUtcMinutes(year: number, month: number, day: number, hour: number, minute: number) {
+  return Math.floor(Date.UTC(year, month - 1, day, hour, minute) / 60_000);
+}
+
+export function addCairoMinutes(offset: number): { date: string; time: string } {
+  const now = cairoClockNow();
+  const shifted = new Date(Date.UTC(now.year, now.month - 1, now.day, now.hour, now.minute + offset));
+  const date = [
+    shifted.getUTCFullYear(),
+    String(shifted.getUTCMonth() + 1).padStart(2, "0"),
+    String(shifted.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+  const time = `${String(shifted.getUTCHours()).padStart(2, "0")}:${String(shifted.getUTCMinutes()).padStart(2, "0")}`;
+  return { date, time };
+}
+
+export function minutesUntilCairoDateTime(date: string, hhmm: string): number {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = hhmm.split(":").map(Number);
+  const now = cairoClockNow();
+  return pseudoUtcMinutes(year, month, day, hour, minute) -
+    pseudoUtcMinutes(now.year, now.month, now.day, now.hour, now.minute);
+}
+
+export function nextCairoDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
+}
+
 export function parseHhmmToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
   return (Number.isFinite(h) ? h : 16) * 60 + (Number.isFinite(m) ? m : 45);
@@ -53,6 +103,14 @@ export function formatDeliveryTime(hhmm: string): string {
   return mins <= 17 * 60 ? `Before Maghrib · ${label}` : `Today · ${label}`;
 }
 
+export function formatDemoDeliveryTime(date: string, hhmm: string): string {
+  const today = cairoClockNow();
+  const todayText = `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`;
+  const tomorrowText = nextCairoDate(todayText);
+  const dayLabel = date === todayText ? "Today" : date === tomorrowText ? "Tomorrow" : date;
+  return `${dayLabel} · ${formatMinutes12h(parseHhmmToMinutes(hhmm))}`;
+}
+
 /**
  * Transitions any open needs on `date` whose funding cutoff (2 hours before delivery) has passed:
  * - fully funded -> 'fully funded'
@@ -64,7 +122,7 @@ export async function syncExpiredCutoffs(date: string): Promise<void> {
   const openRes = await pool.query(
     `SELECT id, delivery_time_hhmm, meals_target, meals_funded
      FROM iftar_needs
-     WHERE date = $1 AND status = 'open'`,
+     WHERE date = $1 AND status = 'open' AND demo_mode = false`,
     [date],
   );
   for (const row of openRes.rows) {
@@ -111,7 +169,7 @@ const NEED_SELECT = `
     n.meals_to_cook AS "mealsToCook",
     n.delivery_place AS "deliveryPlace", n.delivery_time AS "deliveryTime",
     n.delivery_time_hhmm AS "deliveryTimeHhmm",
-    n.note, n.status, n.decline_reason AS "declineReason",
+    n.note, n.status, n.demo_mode AS "demoMode", n.decline_reason AS "declineReason",
     n.photo_object_path AS "photoObjectPath", n.tracking_token::text AS "trackingToken",
     n.accepted_at AS "acceptedAt", n.funded_at AS "fundedAt",
     n.funding_closed_at AS "fundingClosedAt", n.cooking_at AS "cookingAt",
@@ -141,10 +199,15 @@ export function formatNeedRow(row: Record<string, unknown>) {
     | "cancelled"
     | "not funded";
   const cutoff = cutoffMinutes(deliveryTimeHhmm);
+  const demoMode = Boolean(row.demoMode);
+  const date = String(row.date);
+  const minutesUntilDelivery = demoMode ? minutesUntilCairoDateTime(date, deliveryTimeHhmm) : null;
   const fundingClosed =
     status !== "open" && status !== "awaiting restaurant"
       ? true
-      : status === "open" && cairoNowMinutes() >= cutoff;
+      : status === "open" && (demoMode
+        ? (minutesUntilDelivery ?? 0) <= 120
+        : cairoNowMinutes() >= cutoff);
 
   return {
     id: Number(row.id),
@@ -159,7 +222,7 @@ export function formatNeedRow(row: Record<string, unknown>) {
     mealDescription: String(row.mealDescription ?? ""),
     pricePerMeal: Number(row.pricePerMeal),
     dailyCapacity: Number(row.dailyCapacity),
-    date: String(row.date),
+    date,
     mealsTarget: Number(row.mealsTarget),
     mealsFunded: Number(row.mealsFunded),
     mealsToCook: row.mealsToCook != null ? Number(row.mealsToCook) : null,
@@ -168,6 +231,8 @@ export function formatNeedRow(row: Record<string, unknown>) {
     deliveryTimeHhmm,
     fundingClosesAt: formatMinutes12h(cutoff),
     fundingClosed,
+    demoMode,
+    demoMinutesUntilDelivery: minutesUntilDelivery,
     note: String(row.note ?? ""),
     status,
     declineReason: typeof row.declineReason === "string" ? row.declineReason : null,
@@ -193,13 +258,14 @@ export async function fetchNeedByToken(token: string) {
 }
 
 export async function fetchVerifiedNeedsForDate(date: string) {
+  const tomorrow = nextCairoDate(date);
   const result = await pool.query(
     `${NEED_SELECT}
-     WHERE n.date = $1
+     WHERE (n.date = $1 OR (n.demo_mode = true AND n.date = $2))
        AND c.verified = true
-       AND n.status = ANY($2::text[])
+       AND n.status = ANY($3::text[])
      ORDER BY (n.status = 'open') DESC, n.id DESC`,
-    [date, DONOR_VISIBLE_STATUSES],
+    [date, tomorrow, DONOR_VISIBLE_STATUSES],
   );
   return result.rows.map(formatNeedRow);
 }
@@ -213,9 +279,13 @@ export async function fetchCharityNeeds(charityId: number) {
 }
 
 export async function fetchRestaurantOrdersForDate(restaurantId: number, date: string) {
+  const tomorrow = nextCairoDate(date);
   const result = await pool.query(
-    `${NEED_SELECT} WHERE n.restaurant_id = $1 AND n.date = $2 ORDER BY n.id DESC`,
-    [restaurantId, date],
+    `${NEED_SELECT}
+     WHERE n.restaurant_id = $1
+       AND (n.date = $2 OR (n.demo_mode = true AND n.date = $3))
+     ORDER BY n.id DESC`,
+    [restaurantId, date, tomorrow],
   );
   return result.rows.map(formatNeedRow);
 }

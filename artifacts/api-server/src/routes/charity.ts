@@ -16,7 +16,12 @@ import {
   fetchAvailableKitchens,
   fetchCharityNeeds,
   fetchNeedById,
+  addCairoMinutes,
+  cairoNowMinutes,
   formatDeliveryTime,
+  formatDemoDeliveryTime,
+  minutesUntilCairoDateTime,
+  nextCairoDate,
   syncExpiredCutoffs,
 } from "../lib/needs";
 import { cairoDate, seedToday } from "../lib/seed";
@@ -55,6 +60,21 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
   }
   const input = parsed.data;
   const date = cairoDate();
+  const demoMode = account.email === "charity@mithlajrih.demo";
+  const nowMin = cairoNowMinutes();
+  const [requestedHour, requestedMinute] = input.deliveryTime.split(":").map(Number);
+  const requestedMin = requestedHour * 60 + requestedMinute;
+  const deliveryDate = demoMode && requestedMin <= nowMin ? nextCairoDate(date) : date;
+  if (demoMode) {
+    const untilDelivery = minutesUntilCairoDateTime(deliveryDate, input.deliveryTime);
+    if (untilDelivery < 120) {
+      res.status(400).json({ error: "Demo delivery must be at least 2 hours from now. Choose a later time." });
+      return;
+    }
+  } else if (requestedMin > 16 * 60 + 59) {
+    res.status(400).json({ error: "Delivery must be before Maghrib (by 16:59)." });
+    return;
+  }
   await syncExpiredCutoffs(date);
 
   const client = await pool.connect();
@@ -88,7 +108,7 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
       `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
-      [input.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
+      [input.restaurantId, deliveryDate, ACTIVE_CAPACITY_STATUSES],
     );
     const booked = Number(bookedRes.rows[0].booked);
     const remaining = Number(restaurant.daily_capacity) - booked;
@@ -106,22 +126,23 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
       `INSERT INTO iftar_needs (
          charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
          date, meals_target, meals_funded, price_per_meal,
-         delivery_place, delivery_time, delivery_time_hhmm, note, status
+         delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode
        )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,'awaiting restaurant') RETURNING id`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,'awaiting restaurant',$13) RETURNING id`,
       [
         account.charityId,
         input.restaurantId,
         option.id,
         option.name,
         option.description,
-        date,
+        deliveryDate,
         input.meals,
         option.price_per_meal,
         input.deliveryPlace.trim(),
-        formatDeliveryTime(input.deliveryTime),
+        demoMode ? formatDemoDeliveryTime(deliveryDate, input.deliveryTime) : formatDeliveryTime(input.deliveryTime),
         input.deliveryTime,
         input.note.trim(),
+        demoMode,
       ],
     );
     await client.query("COMMIT");

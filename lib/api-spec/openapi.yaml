@@ -343,6 +343,8 @@ components:
         - deliveryTimeHhmm
         - fundingClosesAt
         - fundingClosed
+        - demoMode
+        - demoMinutesUntilDelivery
         - note
         - status
         - declineReason
@@ -376,6 +378,8 @@ components:
         deliveryTimeHhmm: { type: string }
         fundingClosesAt: { type: string }
         fundingClosed: { type: boolean }
+        demoMode: { type: boolean }
+        demoMinutesUntilDelivery: { type: [integer, "null"] }
         note: { type: string }
         status:
           type: string
@@ -507,7 +511,7 @@ components:
         mealOptionId: { type: integer, minimum: 1 }
         meals: { type: integer, minimum: 1, maximum: 10000 }
         deliveryPlace: { type: string, minLength: 3, maxLength: 200 }
-        deliveryTime: { type: string, pattern: "^(0[2-9]|1[0-9]|2[0-3]):[0-5][0-9]$" }
+        deliveryTime: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
         note: { type: string, maxLength: 500 }
     DeclineInput:
       type: object

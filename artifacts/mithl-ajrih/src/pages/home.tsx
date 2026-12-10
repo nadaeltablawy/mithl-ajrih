@@ -9,7 +9,9 @@ import { usePageMeta } from "@/hooks/use-page-meta";
 export default function Home() {
   usePageMeta("Give an iftar today", "Fund an iftar meal for fasting people in Cairo today. Pick a charity's need and a partner restaurant cooks and delivers before Maghrib.");
   const needs = useListNeeds({ query: { queryKey: getListNeedsQueryKey(), refetchInterval: 30000 } });
-  const maghrib = useMaghrib();
+  const demoMinutes = needs.data?.filter((need) => need.demoMode && need.status === "open" && need.demoMinutesUntilDelivery != null)
+    .reduce<number | null>((nearest, need) => nearest == null ? need.demoMinutesUntilDelivery : Math.min(nearest, need.demoMinutesUntilDelivery!), null);
+  const maghrib = useMaghrib(demoMinutes);
 
   return (
     <div>
@@ -24,7 +26,7 @@ export default function Home() {
               <Moon className="h-4 w-4 text-[#C9A227]" />
               <span className="font-medium tabular-nums">{maghrib.label}</span>
             </span>
-            <p className="mt-2.5 text-xs text-[#FAF6EE]/50">Demo time: Maghrib is set to 5:00 pm Cairo time.</p>
+            <p className="mt-2.5 text-xs text-[#FAF6EE]/65" data-testid="text-demo-mode-note">Demo mode: times adjust so you can try the full journey anytime.</p>
           </div>
         </div>
       </section>

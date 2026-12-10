@@ -42,7 +42,7 @@ function Dashboard() {
           { id: "needs", label: <><ListChecks className="h-4 w-4" /> My needs</>, testId: "tab-my-needs" },
           { id: "post", label: <><Plus className="h-4 w-4" /> Post a need</>, testId: "tab-post-need" },
         ]} />
-        {tab === "post" ? <PostForm neighborhood={account.neighborhood} onDone={() => setTab("needs")} /> : (
+        {tab === "post" ? <PostForm neighborhood={account.neighborhood} isDemo={account.email === "charity@mithlajrih.demo"} onDone={() => setTab("needs")} /> : (
           <section className="space-y-4">
             {needs.length === 0 ? (
               <div className="rounded-[26px] border border-dashed border-[#2E7D74]/40 bg-[#FBF5E4] p-8 text-center" data-testid="empty-needs">
@@ -144,14 +144,21 @@ function suggest(kitchens: Kitchen[], hood: string, need: number) {
   return ranked[0];
 }
 
-function PostForm({ neighborhood, onDone }: { neighborhood: string; onDone: () => void }) {
+function PostForm({ neighborhood, isDemo, onDone }: { neighborhood: string; isDemo: boolean; onDone: () => void }) {
   const qc = useQueryClient();
   const rest = useListAvailableRestaurants({ query: { queryKey: getListAvailableRestaurantsQueryKey(), refetchInterval: 20000 } });
   const [restaurantId, setRestaurantId] = useState<number | null>(null);
   const [mealId, setMealId] = useState<number | null>(null);
   const [meals, setMeals] = useState("50");
   const [place, setPlace] = useState("");
-  const [time, setTime] = useState("16:30");
+  const [time, setTime] = useState(() => {
+    if (!isDemo) return "16:30";
+    const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+    const h = Number(parts.find((part) => part.type === "hour")?.value ?? 0);
+    const m = Number(parts.find((part) => part.type === "minute")?.value ?? 0);
+    const target = new Date(Date.UTC(2000, 0, 1, h, m + 240));
+    return `${String(target.getUTCHours()).padStart(2, "0")}:${String(target.getUTCMinutes()).padStart(2, "0")}`;
+  });
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -173,7 +180,16 @@ function PostForm({ neighborhood, onDone }: { neighborhood: string; onDone: () =
     if (m < 1) return setErr("Enter at least 1 meal.");
     if (m > k.remainingCapacity) return setErr(k.name + " has room for " + k.remainingCapacity + " more meals today.");
     if (place.trim().length < 3) return setErr("Add a delivery place.");
-    if (!/^(0[2-9]|1[0-6]):[0-5][0-9]$/.test(time)) return setErr("Delivery must be before Maghrib (by 16:59).");
+    if (isDemo) {
+      const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+      const nowMinutes = Number(parts.find((part) => part.type === "hour")?.value ?? 0) * 60 + Number(parts.find((part) => part.type === "minute")?.value ?? 0);
+      const [hour, minute] = time.split(":").map(Number);
+      const requested = hour * 60 + minute;
+      const ahead = (requested - nowMinutes + 1440) % 1440;
+      if (ahead < 120) return setErr("Demo delivery must be at least 2 hours from now. Choose a later time.");
+    } else if (!/^(0[2-9]|1[0-6]):[0-5][0-9]$/.test(time)) {
+      return setErr("Delivery must be before Maghrib (by 16:59).");
+    }
     setBusy(true); setErr("");
     try {
       await postNeed({ restaurantId: k.id, mealOptionId: meal.id, meals: m, deliveryPlace: place.trim(), deliveryTime: time, note: note.trim() });
@@ -239,7 +255,7 @@ function PostForm({ neighborhood, onDone }: { neighborhood: string; onDone: () =
         <Field label="Meals" hint={k ? "Up to " + k.remainingCapacity + " today" : undefined}>
           <TextInput type="number" inputMode="numeric" min={1} max={k?.remainingCapacity} value={meals} onChange={(e) => setMeals(e.target.value)} data-testid="input-meals" />
         </Field>
-        <Field label="Delivery time" hint="Before Maghrib."><TextInput type="time" max="16:59" value={time} onChange={(e) => setTime(e.target.value)} data-testid="input-time" /></Field>
+        <Field label="Delivery time" hint={isDemo ? "Demo mode: choose any time at least 2 hours ahead." : "Before Maghrib."}><TextInput type="time" max={isDemo ? undefined : "16:59"} value={time} onChange={(e) => setTime(e.target.value)} data-testid="input-time" /></Field>
       </div>
       <Field label="Delivery place"><TextInput value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Shubra shelter, Street 12" maxLength={200} data-testid="input-place" /></Field>
       <Field label="Short note (optional)"><TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Families at Shubra shelter" maxLength={500} data-testid="input-note" /></Field>

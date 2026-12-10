@@ -65,7 +65,9 @@ Mobile-first Ramadan iftar giving app with a start page (`/`) and three visually
 
 ## Gotchas
 
-- Maghrib is a clearly labeled demo approximation of 5:00 pm Cairo time, not a prayer-time service.
+- The demo countdown follows the next fundable demo need; real charity delivery times remain before the 5:00 pm Cairo demo Maghrib.
+- Only seeded demo needs and the two demo accounts use rolling demo schedules (delivery about 4 hours ahead); real sign-ups keep the 2-hour Cairo cutoff and before-Maghrib rule.
+- Keep at least three fundable Open demo needs and one Bait El Ful Awaiting restaurant request; roll their dates forward at cutoff without changing status or funded meals.
 - API amounts are server-calculated; row locking prevents concurrent donors from exceeding remaining meals.
 - Reuse a payment request ID on retries to avoid recording a donation twice.
 

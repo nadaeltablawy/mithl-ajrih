@@ -21,7 +21,7 @@ export interface NeedInput {
      * @maxLength 200
      */
   deliveryPlace: string;
-  /** @pattern ^(0[2-9]|1[0-9]|2[0-3]):[0-5][0-9]$ */
+  /** @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$ */
   deliveryTime: string;
   /** @maxLength 500 */
   note: string;
