@@ -7,7 +7,7 @@ import {
   updateKitchen, acceptOrder, declineOrder, closeFundingEarly, startCooking, markDelivered, requestUploadUrl,
   type IftarNeed, type Kitchen, type UploadInputContentType,
 } from "@workspace/api-client-react";
-import { RoleGate, Field, TextInput, ErrorNote, DashboardSkeleton } from "@/components/portal";
+import { RoleGate, SpaceBanner, SpaceTag, Tabs, Field, TextInput, ErrorNote, DashboardSkeleton } from "@/components/portal";
 import { StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { MenuEditor, blankMeal, draftFrom, toInputs, type MealDraft } from "@/components/menu-editor";
@@ -21,10 +21,20 @@ export default function RestaurantPage() {
 
 const ACTIVE = ["open", "fully funded", "ready to cook", "cooking", "delivered"];
 
+type RTab = "requests" | "orders" | "kitchen";
+
 function Dashboard() {
   const qc = useQueryClient();
+  const [tab, setTab] = useState<RTab>("orders");
+  const inited = useRef(false);
   const dash = useGetRestaurantDashboard({ query: { queryKey: getGetRestaurantDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
+  const reqCount = dash.data?.orders.filter((o) => o.status === "awaiting restaurant").length;
+  useEffect(() => {
+    if (inited.current || reqCount == null) return;
+    inited.current = true;
+    setTab(reqCount > 0 ? "requests" : "orders");
+  }, [reqCount]);
   if (dash.isLoading) return <DashboardSkeleton />;
   if (dash.isError || !dash.data) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message={errorMessage(dash.error)} onRetry={() => dash.refetch()} /></div>;
   const { account, kitchen, orders } = dash.data;
@@ -34,50 +44,50 @@ function Dashboard() {
   const past = orders.filter((o) => !ACTIVE.includes(o.status) && o.status !== "awaiting restaurant");
   return (
     <div className="overflow-x-clip">
-      <section className="night-sky text-[#FAF6EE]">
-        <div className="mx-auto max-w-5xl px-5 py-10 rise">
-          <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Restaurant dashboard · {account.neighborhood}</p>
-          <h1 className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight" data-testid="text-org-name">{account.organizationName}</h1>
-          <p className="mt-5 text-lg" data-testid="text-capacity">Today: <span className="font-semibold text-[#C9A227] tabular-nums">{kitchen.booked}</span> of <span className="tabular-nums">{kitchen.dailyCapacity}</span> meals booked</p>
-          <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-1000" style={{ width: pct + "%" }} /></div>
-        </div>
-      </section>
-      <div className="mx-auto max-w-5xl px-5 py-10 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start">
-        <KitchenForm kitchen={kitchen} />
-        <div className="min-w-0 space-y-10">
-          <section>
-            <h2 className="flex items-center gap-2 text-xl font-semibold">New requests {requests.length > 0 && <span className="rounded-full bg-[#C9A227] px-2 py-0.5 text-xs text-[#0F1B2D] tabular-nums">{requests.length}</span>}</h2>
-            <div className="mt-4 space-y-4">
-              {requests.length === 0 ? (
-                <div className="rounded-[22px] border border-dashed border-[#C9A227]/40 px-5 py-6 text-sm text-muted-foreground flex items-center gap-3" data-testid="empty-requests"><Inbox className="h-5 w-5 text-[#9A7B14]" /> No requests waiting. Charities' bookings land here first.</div>
-              ) : requests.map((o, i) => <RequestRow key={o.id} order={o} index={i} />)}
-            </div>
+      <SpaceBanner role="restaurant">
+        <SpaceTag role="restaurant">Restaurant · <span data-testid="text-org-name" className="mx-1">{account.organizationName}</span> · {account.neighborhood}</SpaceTag>
+        <p className="mt-4 text-base sm:text-lg" data-testid="text-capacity">Today: <span className="font-semibold text-[#C9A227] tabular-nums">{kitchen.booked}</span> of <span className="tabular-nums">{kitchen.dailyCapacity}</span> meals booked</p>
+        <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-1000" style={{ width: pct + "%" }} /></div>
+      </SpaceBanner>
+      <div className="mx-auto max-w-3xl px-4 sm:px-5 py-8 space-y-6 min-w-0">
+        <Tabs color="#B5533C" value={tab} onChange={(v) => setTab(v as RTab)} tabs={[
+          { id: "requests", testId: "tab-requests", label: <>New requests {requests.length > 0 && <span className="rounded-full bg-[#C9A227] px-1.5 py-0.5 text-[11px] leading-none text-[#0F1B2D] tabular-nums">{requests.length}</span>}</> },
+          { id: "orders", testId: "tab-orders", label: "Today's orders" },
+          { id: "kitchen", testId: "tab-kitchen", label: "My kitchen" },
+        ]} />
+        {tab === "kitchen" && <KitchenForm kitchen={kitchen} />}
+        {tab === "requests" && (
+          <section className="space-y-4">
+            {requests.length === 0 ? (
+              <div className="rounded-[22px] border border-dashed border-[#B5533C]/40 px-5 py-6 text-sm text-muted-foreground flex items-center gap-3" data-testid="empty-requests"><Inbox className="h-5 w-5 shrink-0 text-[#B5533C]" /> No requests waiting. Charities' bookings land here first.</div>
+            ) : requests.map((o, i) => <RequestRow key={o.id} order={o} index={i} />)}
           </section>
-          <section>
-            <h2 className="text-xl font-semibold">Today's orders</h2>
-            <div className="mt-4 space-y-4">
+        )}
+        {tab === "orders" && (
+          <div className="space-y-10">
+            <section className="space-y-4">
               {active.length === 0 ? (
-                <div className="rounded-[26px] border border-dashed border-[#C9A227]/50 bg-[#FBF5E4] p-8 text-center" data-testid="empty-orders">
-                  <ClipboardList className="mx-auto h-8 w-8 text-[#9A7B14]" />
+                <div className="rounded-[26px] border border-dashed border-[#B5533C]/40 bg-[#FBF5E4] p-8 text-center" data-testid="empty-orders">
+                  <ClipboardList className="mx-auto h-8 w-8 text-[#B5533C]" />
                   <p className="mt-3 font-semibold">No accepted orders yet</p>
                   <p className="mt-1 text-sm text-muted-foreground">{kitchen.meals.length ? "Accept a request and donors can start funding it." : "Save at least one meal option so charities can book you."}</p>
                 </div>
               ) : active.map((o, i) => <OrderRow key={o.id} order={o} index={i} />)}
-            </div>
-          </section>
-          {past.length > 0 && (
-            <section className="opacity-70">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Declined, cancelled & not funded</h2>
-              <div className="mt-3 space-y-2">
-                {past.map((o) => (
-                  <div key={o.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#C9A227]/20 px-4 py-3 text-sm" data-testid={"card-past-" + o.id}>
-                    <span className="min-w-0 truncate">{o.charityName} · {o.mealName} · {o.mealsTarget} meals</span><StagePill need={o} />
-                  </div>
-                ))}
-              </div>
             </section>
-          )}
-        </div>
+            {past.length > 0 && (
+              <section className="opacity-70">
+                <h2 className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">Declined, cancelled & not funded</h2>
+                <div className="mt-3 space-y-2">
+                  {past.map((o) => (
+                    <div key={o.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#C9A227]/20 px-4 py-3 text-sm" data-testid={"card-past-" + o.id}>
+                      <span className="min-w-0 truncate">{o.charityName} · {o.mealName} · {o.mealsTarget} meals</span><StagePill need={o} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -108,7 +118,7 @@ function KitchenForm({ kitchen }: { kitchen: Kitchen }) {
     } catch (e2) { setErr(errorMessage(e2)); } finally { setBusy(false); }
   };
   return (
-    <form onSubmit={submit} noValidate className="rise min-w-0 w-full rounded-[26px] border border-[#C9A227]/40 bg-card p-5 sm:p-6 shadow-[var(--shadow-md)] space-y-4 md:sticky md:top-28 md:max-h-[calc(100dvh-8rem)] md:overflow-y-auto">
+    <form onSubmit={submit} noValidate className="rise min-w-0 w-full rounded-[26px] border border-[#C9A227]/40 bg-card p-5 sm:p-6 shadow-[var(--shadow-md)] space-y-4">
       <div>
         <h2 className="text-xl font-semibold">My kitchen</h2>
         <p className="mt-1 text-sm text-muted-foreground">Up to 3 iftar meals. Price changes apply to future needs only.</p>
@@ -140,7 +150,7 @@ function Meta({ order }: { order: IftarNeed }) {
   return (
     <>
       <div className="flex items-start justify-between gap-3">
-        <div><p className="font-semibold">{order.charityName}</p><p className="text-xs text-muted-foreground">{order.neighborhood} · {order.mealName} · {order.pricePerMeal} EGP / meal</p></div>
+        <div className="min-w-0"><p className="font-semibold">{order.charityName}</p><p className="text-xs text-muted-foreground">{order.neighborhood} · {order.mealName} · {order.pricePerMeal} EGP / meal</p></div>
         <StagePill need={order} />
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">

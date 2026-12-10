@@ -207,52 +207,6 @@ export async function seedToday(): Promise<void> {
           [optId, opt.name, opt.description, rid],
         );
       }
-
-      // Ensure Al-Noor + Bait El Ful has at least one 'awaiting restaurant' and one 'fully funded' need today
-      const awaitingCheck = await client.query(
-        `SELECT id FROM iftar_needs WHERE charity_id = $1 AND restaurant_id = $2 AND date = $3 AND status = 'awaiting restaurant' LIMIT 1`,
-        [charityIds[0], restaurantIds[0], date],
-      );
-      if (!awaitingCheck.rowCount) {
-        const opt = mealSeed[0][1];
-        await client.query(
-          `INSERT INTO iftar_needs (
-             charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
-             date, meals_target, meals_funded, price_per_meal,
-             delivery_place, delivery_time, delivery_time_hhmm, note, status
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,'awaiting restaurant')`,
-          [
-            charityIds[0], restaurantIds[0], mealOptionIds[0][1], opt.name, opt.description,
-            date, 30, opt.price, "Shubra community hall", formatDeliveryTime(hhmmLate), hhmmLate,
-            "Family trays for larger households in Shubra",
-          ],
-        );
-      }
-
-      const fullCheck = await client.query(
-        `SELECT id FROM iftar_needs WHERE charity_id = $1 AND restaurant_id = $2 AND date = $3 AND status = 'fully funded' LIMIT 1`,
-        [charityIds[0], restaurantIds[0], date],
-      );
-      if (!fullCheck.rowCount) {
-        const opt = mealSeed[0][0];
-        const ins = await client.query(
-          `INSERT INTO iftar_needs (
-             charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
-             date, meals_target, meals_funded, meals_to_cook, price_per_meal,
-             delivery_place, delivery_time, delivery_time_hhmm, note, status, accepted_at, funded_at
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$7,$8,$9,$10,$11,$12,'fully funded',NOW(),NOW()) RETURNING id`,
-          [
-            charityIds[0], restaurantIds[0], mealOptionIds[0][0], opt.name, opt.description,
-            date, 60, opt.price, "Shubra youth center", formatDeliveryTime(hhmmOpen), hhmmOpen,
-            "Ready for evening kitchen prep in Shubra",
-          ],
-        );
-        await client.query(
-          `INSERT INTO donations (need_id, meals, amount, donor_name, anonymous, request_id)
-           VALUES ($1, 60, $2, NULL, true, $3)`,
-          [ins.rows[0].id, 60 * opt.price, `sample-r3-full-${date}`],
-        );
-      }
     }
 
     // Ensure the 2 demo accounts exist

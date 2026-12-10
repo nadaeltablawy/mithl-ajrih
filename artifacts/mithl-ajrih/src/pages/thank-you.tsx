@@ -17,7 +17,7 @@ export default function ThankYou() {
       <Crescent className="mx-auto h-14 w-14" strokeless />
       <h1 className="mt-6 text-xl font-semibold" data-testid="text-no-receipt">No recent gift to show here</h1>
       <p className="mt-2 text-sm text-muted-foreground">Receipts stay in this browser tab only. You can give an iftar from today's needs.</p>
-      <Link href="/" data-testid="link-give-from-empty" className="mt-8 inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
+      <Link href="/give" data-testid="link-give-from-empty" className="mt-8 inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
     </div>
   );
 
@@ -61,7 +61,7 @@ export default function ThankYou() {
         </div>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <GoldButton onClick={() => navigate("/")} data-testid="button-give-another">Give another iftar</GoldButton>
+          <GoldButton onClick={() => navigate("/give")} data-testid="button-give-another">Give another iftar</GoldButton>
           <GhostButton onClick={share} data-testid="button-share"><Share2 className="h-4 w-4" /> Share</GhostButton>
         </div>
       </section>

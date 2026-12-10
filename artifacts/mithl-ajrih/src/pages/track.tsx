@@ -17,7 +17,7 @@ export default function Track() {
     if (errorStatus(q.error) === 404 || !q.isError) return (
       <NightPanel eyebrow="Track this iftar" title="We couldn't find this iftar">
         <p>The tracking link may be incomplete. Your gift is still safe with the charity.</p>
-        <Link href="/" data-testid="link-track-home" className="mt-8 inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
+        <Link href="/give" data-testid="link-track-home" className="mt-8 inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
       </NightPanel>
     );
     return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message="We couldn't load this iftar right now." onRetry={() => q.refetch()} /></div>;
@@ -67,7 +67,7 @@ export default function Track() {
           ))}
         </ol>
         <p className="mt-8 text-center text-xs text-muted-foreground">Updates every 20 seconds.</p>
-        <div className="mt-6 text-center"><Link href="/" data-testid="link-track-give" className="inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">Give another iftar</Link></div>
+        <div className="mt-6 text-center"><Link href="/give" data-testid="link-track-give" className="inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">Give another iftar</Link></div>
       </section>
     </div>
   );

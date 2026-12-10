@@ -6,11 +6,13 @@ export function useSession() {
   return { ...q, account: q.data?.account ?? null };
 }
 
-/** Clears every cached query so no data leaks across accounts, then seeds the new session. */
+/** Clears every other cached query so no data leaks across accounts, then updates the session synchronously. */
 export function useSessionSwap() {
   const qc = useQueryClient();
   return (account: Account | null) => {
-    qc.clear();
+    const accountKey = JSON.stringify(getGetAccountQueryKey());
+    qc.cancelQueries({ queryKey: getGetAccountQueryKey() });
+    qc.removeQueries({ predicate: (q) => JSON.stringify(q.queryKey) !== accountKey });
     qc.setQueryData(getGetAccountQueryKey(), { account });
   };
 }

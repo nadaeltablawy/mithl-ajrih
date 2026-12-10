@@ -2,76 +2,95 @@ import { useState, type ReactNode } from "react";
 import { signOut } from "@workspace/api-client-react";
 import { useSession, useSessionSwap } from "@/lib/session";
 import { useToast } from "@/hooks/use-toast";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { Crescent } from "./crescent";
 
 export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
   const lg = size === "lg";
   return (
     <span className="inline-flex items-center gap-3">
-      <Crescent className={lg ? "h-14 w-14" : "h-9 w-9"} />
+      <Crescent className={lg ? "h-14 w-14" : "h-8 w-8 sm:h-9 sm:w-9"} />
       <span className="flex flex-col leading-none">
-        <span dir="rtl" lang="ar" className={"font-ruqaa text-[#FAF6EE] " + (lg ? "text-5xl" : "text-[28px]")}>مثل أجره</span>
-        <span className={"mt-1 uppercase tracking-[0.28em] text-[#C9A227] font-medium " + (lg ? "text-xs" : "text-[10px]")}>Mithl Ajrih</span>
+        <span dir="rtl" lang="ar" className={"font-ruqaa text-[#FAF6EE] " + (lg ? "text-5xl" : "text-[22px] sm:text-[28px]")}>مثل أجره</span>
+        <span className={"mt-1 hidden sm:block uppercase tracking-[0.28em] text-[#C9A227] font-medium " + (lg ? "text-xs" : "text-[10px]")}>Mithl Ajrih</span>
       </span>
     </span>
   );
 }
 
-const publicRoles = [
-  { href: "/", label: "Give iftar", id: "donor" },
-  { href: "/charity", label: "For charities", id: "charity" },
-  { href: "/restaurant", label: "For restaurants", id: "restaurant" },
-];
+export const ROLE_COLORS = {
+  donor: { bg: "#C9A227", fg: "#0F1B2D", label: "Give iftar" },
+  charity: { bg: "#2E7D74", fg: "#FAF6EE", label: "Charity" },
+  restaurant: { bg: "#B5533C", fg: "#FAF6EE", label: "Restaurant" },
+} as const;
+export type Space = keyof typeof ROLE_COLORS;
 
-function activeRole(loc: string) {
+export function RoleTag({ space, children, testId }: { space: Space; children?: ReactNode; testId?: string }) {
+  const c = ROLE_COLORS[space];
+  return <span data-testid={testId ?? "tag-role-" + space} className="inline-flex max-w-full items-center truncate rounded-full px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ background: c.bg, color: c.fg }}>{children ?? c.label}</span>;
+}
+
+function spaceOf(loc: string, search: string): Space | "start" | "auth" {
+  if (loc === "/") return "start";
   if (loc.startsWith("/charity")) return "charity";
   if (loc.startsWith("/restaurant")) return "restaurant";
-  if (loc.startsWith("/sign")) return "auth";
+  if (loc.startsWith("/sign")) {
+    const r = new URLSearchParams(search).get("role");
+    return r === "charity" || r === "restaurant" ? r : "auth";
+  }
   return "donor";
 }
 
-function AuthButton() {
+const pill = "rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors";
+const quiet = pill + " text-[#FAF6EE]/75 hover:text-[#FAF6EE]";
+const outline = pill + " border border-[#C9A227]/50 text-[#C9A227] hover:bg-[#C9A227]/10 disabled:opacity-50";
+
+function SwitchRole() {
   const s = useSession();
   const swap = useSessionSwap();
   const [, navigate] = useLocation();
   const [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (busy) return;
+    if (s.account) { setBusy(true); try { await signOut(); } catch { /* still leave */ } swap(null); setBusy(false); }
+    navigate("/");
+  };
+  return <button type="button" onClick={go} disabled={busy} data-testid="button-switch-role" className={outline}>{busy ? "Leaving…" : "Switch role"}</button>;
+}
+
+function SignOutButton() {
+  const s = useSession();
+  const swap = useSessionSwap();
+  const [busy, setBusy] = useState(false);
   const { toast } = useToast();
-  const cls = "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors border border-[#C9A227]/50 text-[#C9A227] hover:bg-[#C9A227]/10 disabled:opacity-50";
-  if (!s.account) return <Link href="/sign-in" data-testid="link-sign-in" className={cls}>Sign in</Link>;
+  if (!s.account) return null;
   const out = async () => {
     setBusy(true);
-    try { await signOut(); swap(null); navigate("/"); toast({ title: "Signed out", description: "See you before Maghrib." }); }
+    try { await signOut(); swap(null); toast({ title: "Signed out", description: "See you before Maghrib." }); }
     catch { toast({ title: "Couldn't sign out", description: "Please try again.", variant: "destructive" }); }
     finally { setBusy(false); }
   };
-  return <button onClick={out} disabled={busy} data-testid="button-sign-out" title={s.account.organizationName} className={cls}>{busy ? "Signing out" : "Sign out"}</button>;
+  return <button onClick={out} disabled={busy} data-testid="button-sign-out" title={s.account.organizationName} className={quiet + " disabled:opacity-50"}>{busy ? "Signing out" : "Sign out"}</button>;
 }
 
 export function Layout({ children }: { children: ReactNode }) {
   const [loc] = useLocation();
-  const active = activeRole(loc);
-  const s = useSession();
-  const roles = s.account
-    ? [{ href: "/", label: "Give iftar", id: "donor" }, { href: s.account.role === "charity" ? "/charity" : "/restaurant", label: "My dashboard", id: s.account.role }]
-    : publicRoles;
+  const search = useSearch();
+  const space = spaceOf(loc, search);
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-background">
+    <div className="min-h-[100dvh] flex flex-col bg-background overflow-x-clip">
       <header className="night-sky border-b border-[#C9A227]/20 sticky top-0 z-30">
-        <div className="mx-auto max-w-5xl px-5 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <Link href="/" data-testid="link-home" aria-label="Mithl Ajrih home"><Logo /></Link>
-          <div className="flex flex-wrap items-center gap-2">
-            <nav className="flex rounded-full border border-[#C9A227]/30 bg-white/5 p-1" aria-label="Main">
-              {roles.map((r) => (
-                <Link key={r.id} href={r.href} data-testid={"link-role-" + r.id}
-                  aria-current={active === r.id ? "page" : undefined}
-                  className={"rounded-full px-2.5 sm:px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-300 " + (active === r.id ? "bg-[#C9A227] text-[#0F1B2D] shadow-sm" : "text-[#FAF6EE]/75 hover:text-[#FAF6EE]")}>
-                  {r.label}
-                </Link>
-              ))}
-            </nav>
-            <AuthButton />
+        {space !== "start" && space !== "auth" && <div className="h-[3px]" style={{ background: ROLE_COLORS[space].bg }} />}
+        <div className="mx-auto max-w-5xl px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <Link href="/" data-testid="link-home" aria-label="Mithl Ajrih home" className="shrink-0"><Logo /></Link>
+            {space !== "start" && space !== "auth" && <RoleTag space={space} />}
           </div>
+          <nav className="flex shrink-0 items-center gap-1 sm:gap-2" aria-label="Main">
+            {(space === "start" || space === "donor") && <Link href="/about" data-testid="link-about" className={quiet}>About</Link>}
+            {(space === "charity" || space === "restaurant") && <SignOutButton />}
+            {space !== "start" && <SwitchRole />}
+          </nav>
         </div>
       </header>
       <main className="flex-1">{children}</main>
@@ -79,7 +98,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="mx-auto max-w-5xl px-5 py-10 flex flex-col sm:flex-row gap-4 sm:items-center justify-between text-sm text-muted-foreground">
           <p>Sample charities and restaurants are fictional. Real organizations can sign up.</p>
           <div className="flex gap-6">
-            <Link href="/" data-testid="link-footer-home" className="hover:text-foreground transition-colors">Today's needs</Link>
+            <Link href="/give" data-testid="link-footer-home" className="hover:text-foreground transition-colors">Today's needs</Link>
             <Link href="/about" data-testid="link-footer-about" className="hover:text-foreground transition-colors">About</Link>
           </div>
         </div>

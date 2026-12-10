@@ -1,10 +1,10 @@
-import { useState, type ReactNode, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ReactNode, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Link } from "wouter";
-import { BadgeCheck, Hourglass, RefreshCw, AlertCircle, ArrowRight, LogOut, Loader2 } from "lucide-react";
-import { signOut, type AccountRole } from "@workspace/api-client-react";
+import { BadgeCheck, Hourglass, RefreshCw, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
+import { signOut, demoSignIn, type AccountRole } from "@workspace/api-client-react";
 import { Crescent, Star } from "./crescent";
-import { useSession, useSessionSwap, dashboardFor } from "@/lib/session";
-import { errorStatus } from "@/lib/app";
+import { useSession, useSessionSwap } from "@/lib/session";
+import { errorStatus, errorMessage } from "@/lib/app";
 
 export function VerifiedBadge({ verified, small = false, testId }: { verified?: boolean; small?: boolean; testId?: string }) {
   const cls = small ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]";
@@ -70,57 +70,91 @@ export function NightPanel({ eyebrow, title, arabic, children }: { eyebrow: stri
   );
 }
 
-const goldLink = "inline-flex items-center justify-center gap-2 rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D] transition-transform hover:-translate-y-0.5";
-const ghostLink = "inline-flex items-center justify-center gap-2 rounded-full border border-[#C9A227]/50 px-6 py-3 text-sm font-semibold text-[#FAF6EE] hover:bg-[#C9A227]/10";
+const goldLink = "inline-flex items-center justify-center gap-2 rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D] transition-transform hover:-translate-y-0.5 disabled:opacity-50";
+const ghostLink = "inline-flex items-center justify-center gap-2 rounded-full border border-[#FAF6EE]/30 px-6 py-3 text-sm font-semibold text-[#FAF6EE] hover:bg-white/10";
 
-const roleCopy: Record<AccountRole, { eyebrow: string; title: string; arabic: string; body: string }> = {
-  charity: { eyebrow: "For charities", title: "Post today's iftar need", arabic: "وما تُنفقوا من خير", body: "Tell donors how many meals you need tonight, pick a neighborhood kitchen with room left, and watch every meal get funded, cooked and delivered before Maghrib." },
-  restaurant: { eyebrow: "For restaurants", title: "Cook iftar for your neighbors", arabic: "طعام الواحد يكفي الاثنين", body: "Set your iftar meal, price and daily capacity. Charities book you, donors fund the meals, and you cook only once an order is fully paid." },
-};
+const SPACE = {
+  charity: { color: "#2E7D74", tag: "Charity", eyebrow: "For charities", title: "Post today's iftar need", arabic: "وما تُنفقوا من خير", body: "Tell donors how many meals you need tonight, pick a neighborhood kitchen with room left, and watch every meal get funded, cooked and delivered before Maghrib.", create: "Create a charity account" },
+  restaurant: { color: "#B5533C", tag: "Restaurant", eyebrow: "For restaurants", title: "Cook iftar for your neighbors", arabic: "طعام الواحد يكفي الاثنين", body: "Set your iftar meals and daily capacity. Charities book you, donors fund the meals, and you cook only once an order is paid.", create: "Create a restaurant account" },
+} as const;
 
-/** Guards a role dashboard: friendly entry for logged-out visitors, clear sign-out/redirect for the wrong role. */
+export function SpaceBanner({ role, children }: { role: AccountRole; children: ReactNode }) {
+  const c = SPACE[role];
+  return (
+    <section className="night-sky text-[#FAF6EE] border-b-4" style={{ borderColor: c.color }}>
+      <div className="mx-auto max-w-5xl px-5 py-8 sm:py-10 rise min-w-0">{children}</div>
+    </section>
+  );
+}
+
+export function SpaceTag({ role, children }: { role: AccountRole; children: ReactNode }) {
+  return <span data-testid={"tag-space-" + role} className="inline-flex max-w-full items-center rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#FAF6EE] break-words" style={{ background: SPACE[role].color }}>{children}</span>;
+}
+
+export function Tabs<T extends string>({ tabs, value, onChange, color }: { tabs: { id: T; label: ReactNode; testId: string }[]; value: T; onChange: (v: T) => void; color: string }) {
+  return (
+    <div role="tablist" className="grid grid-flow-col auto-cols-fr gap-1 rounded-full border border-[#C9A227]/25 bg-[#F3ECDD] p-1">
+      {tabs.map((t) => {
+        const on = t.id === value;
+        return (
+          <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => onChange(t.id)} data-testid={t.testId}
+            className={"flex min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 sm:px-4 py-2 text-xs sm:text-sm font-semibold transition-all " + (on ? "text-[#FAF6EE] shadow-sm" : "text-[#1C2433]/70 hover:text-[#1C2433]")}
+            style={on ? { background: color } : undefined}>{t.label}</button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Guards a role space: landing with demo/sign-in for visitors, automatic sign-out for the wrong role. */
 export function RoleGate({ role, children }: { role: AccountRole; children: ReactNode }) {
   const s = useSession();
   const swap = useSessionSwap();
-  const [signingOut, setSigningOut] = useState(false);
+  const [prevOrg, setPrevOrg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const wrong = !!s.account && s.account.role !== role;
+  const swapRef = useRef(swap);
+  swapRef.current = swap;
+  const orgName = s.account?.organizationName ?? "";
+  useEffect(() => {
+    if (!wrong) return;
+    setPrevOrg(orgName);
+    signOut().catch(() => undefined).finally(() => swapRef.current(null));
+  }, [wrong, orgName]);
+
   if (s.isLoading) return <DashboardSkeleton />;
   if (s.isError && errorStatus(s.error) !== 401) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message="We couldn't check your session." onRetry={() => s.refetch()} /></div>;
-  const c = roleCopy[role];
-  if (!s.account) return (
-    <NightPanel eyebrow={c.eyebrow} title={c.title} arabic={c.arabic}>
-      <p>{c.body}</p>
-      <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-        <Link href={"/sign-up?role=" + role} data-testid={"link-signup-" + role} className={goldLink}>Create a {role} account <ArrowRight className="h-4 w-4" /></Link>
-        <Link href="/sign-in" data-testid={"link-signin-" + role} className={ghostLink}>Sign in</Link>
-      </div>
-      <p className="mt-6 text-xs text-[#FAF6EE]/55">Just looking? The sign-in page has an instant demo {role} account.</p>
-    </NightPanel>
-  );
-  if (s.account.role !== role) {
-    const handleSignOut = async () => {
-      if (signingOut) return;
-      setSigningOut(true);
-      try {
-        await signOut();
-        swap(null);
-      } finally {
-        setSigningOut(false);
-      }
-    };
-    return (
-      <NightPanel eyebrow={c.eyebrow} title={"This page is for " + role + " accounts"}>
-        <p data-testid="text-wrong-role">You're signed in as a {s.account.role}. Sign out to use the {role} side.</p>
-        <p className="mt-2 text-xs text-[#FAF6EE]/60">Currently signed in as <span className="text-[#C9A227] font-medium">{s.account.organizationName}</span>.</p>
-        <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-          <button type="button" onClick={handleSignOut} disabled={signingOut} data-testid="button-wrong-role-signout" className={goldLink + " disabled:opacity-50"}>
-            {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />} Sign out
+  if (s.account && !wrong) return <>{children}</>;
+  const signedOutName = prevOrg || (wrong ? orgName : "");
+  const c = SPACE[role];
+  const demo = async () => {
+    if (busy) return; setBusy(true); setErr("");
+    try { swap(await demoSignIn({ role })); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
+  };
+  return (
+    <section className="mx-auto max-w-xl px-5 py-10 sm:py-16">
+      {signedOutName && <p data-testid="text-auto-signed-out" className="rise mb-4 rounded-2xl border border-[#C9A227]/30 bg-[#FBF5E4] px-4 py-3 text-sm">You were signed out of <span className="font-semibold">{signedOutName}</span>.</p>}
+      <div className="rise relative overflow-hidden rounded-[28px] night-sky border-t-4 px-6 sm:px-8 py-10 text-center text-[#FAF6EE]" style={{ borderColor: c.color }}>
+        <Star className="twinkle absolute left-8 top-8 h-3 w-3 text-[#C9A227]" />
+        <Crescent className="mx-auto h-14 w-14 glowin" strokeless />
+        <div className="mt-5"><SpaceTag role={role}>{c.tag}</SpaceTag></div>
+        <h1 className="mt-4 text-2xl sm:text-3xl font-semibold tracking-tight" data-testid="text-panel-title">{c.title}</h1>
+        <p dir="rtl" lang="ar" className="font-amiri mt-2 text-xl text-[#C9A227]">{c.arabic}</p>
+        <p className="mt-4 text-[15px] leading-relaxed text-[#FAF6EE]/75">{c.body}</p>
+        <div className="mt-8 flex flex-col gap-3">
+          <button type="button" onClick={demo} disabled={busy} data-testid={"button-demo-" + role} className={goldLink}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Try demo {role} <ArrowRight className="h-4 w-4" />
           </button>
-          <Link href={dashboardFor(s.account)} data-testid="link-own-dashboard" className={ghostLink}>Go to my {s.account.role} dashboard <ArrowRight className="h-4 w-4" /></Link>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Link href={"/sign-in?role=" + role} data-testid={"link-signin-" + role} className={ghostLink}>Sign in</Link>
+            <Link href={"/sign-up?role=" + role} data-testid={"link-signup-" + role} className={ghostLink}>{c.create}</Link>
+          </div>
         </div>
-      </NightPanel>
-    );
-  }
-  return <>{children}</>;
+        {err && <div className="mt-4 text-left"><ErrorNote message={err} /></div>}
+      </div>
+    </section>
+  );
 }
 
 export function AuthCard({ eyebrow, title, arabic, children }: { eyebrow: string; title: string; arabic: string; children: ReactNode }) {

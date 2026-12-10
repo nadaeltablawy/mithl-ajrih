@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, MapPin, Clock, ChefHat, CheckCheck, ArrowUpRight, Soup, Plus, X, Sparkles, Hourglass } from "lucide-react";
+import { Loader2, MapPin, Clock, ChefHat, CheckCheck, ArrowUpRight, Soup, Plus, Sparkles, Hourglass, ListChecks } from "lucide-react";
 import {
   useGetCharityDashboard, getGetCharityDashboardQueryKey, useListAvailableRestaurants, getListAvailableRestaurantsQueryKey,
   getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, cancelNeed, type IftarNeed, type Kitchen,
 } from "@workspace/api-client-react";
-import { RoleGate, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, Skel } from "@/components/portal";
+import { RoleGate, SpaceBanner, SpaceTag, Tabs, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, Skel } from "@/components/portal";
 import { StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { egp, errorMessage, errorStatus } from "@/lib/app";
@@ -21,44 +21,39 @@ type DashData = { needs: IftarNeed[] };
 
 function Dashboard() {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"needs" | "post">("needs");
   const dash = useGetCharityDashboard({ query: { queryKey: getGetCharityDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
   if (dash.isLoading) return <DashboardSkeleton />;
   if (dash.isError || !dash.data) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message={errorMessage(dash.error)} onRetry={() => dash.refetch()} /></div>;
   const { account, needs } = dash.data;
   return (
-    <div>
-      <section className="night-sky text-[#FAF6EE]">
-        <div className="mx-auto max-w-5xl px-5 py-10 rise flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Charity dashboard · {account.neighborhood}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight" data-testid="text-org-name">{account.organizationName}</h1>
-              <span className="rounded-full bg-[#FAF6EE] p-0.5"><VerifiedBadge verified={account.verified} /></span>
-            </div>
-            {!account.verified && <p className="mt-3 max-w-lg text-sm text-[#FAF6EE]/70">You can post needs now. They appear to donors once your charity is verified.</p>}
-          </div>
-          <GoldButton onClick={() => setOpen((o) => !o)} aria-expanded={open} data-testid="button-toggle-post">
-            {open ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {open ? "Close form" : "Post a new need"}
-          </GoldButton>
+    <div className="overflow-x-clip">
+      <SpaceBanner role="charity">
+        <div className="flex flex-wrap items-center gap-2">
+          <SpaceTag role="charity">Charity · <span data-testid="text-org-name" className="ml-1">{account.organizationName}</span></SpaceTag>
+          <span className="rounded-full bg-[#FAF6EE] p-0.5"><VerifiedBadge verified={account.verified} /></span>
         </div>
-      </section>
-      <div className="mx-auto max-w-3xl px-5 py-10 space-y-8">
-        {open && <PostForm neighborhood={account.neighborhood} onDone={() => setOpen(false)} />}
-        <section>
-          <h2 className="text-xl font-semibold">My needs</h2>
-          <div className="mt-4 space-y-4">
+        <p className="mt-3 text-sm text-[#FAF6EE]/70">{account.neighborhood} · {needs.length} need{needs.length === 1 ? "" : "s"} today</p>
+        {!account.verified && <p className="mt-2 max-w-lg text-sm text-[#FAF6EE]/70">You can post needs now. They appear to donors once your charity is verified.</p>}
+      </SpaceBanner>
+      <div className="mx-auto max-w-3xl px-5 py-8 space-y-6">
+        <Tabs color="#2E7D74" value={tab} onChange={(v) => setTab(v as "needs" | "post")} tabs={[
+          { id: "needs", label: <><ListChecks className="h-4 w-4" /> My needs</>, testId: "tab-my-needs" },
+          { id: "post", label: <><Plus className="h-4 w-4" /> Post a need</>, testId: "tab-post-need" },
+        ]} />
+        {tab === "post" ? <PostForm neighborhood={account.neighborhood} onDone={() => setTab("needs")} /> : (
+          <section className="space-y-4">
             {needs.length === 0 ? (
-              <div className="rounded-[26px] border border-dashed border-[#C9A227]/50 bg-[#FBF5E4] p-8 text-center" data-testid="empty-needs">
-                <Soup className="mx-auto h-8 w-8 text-[#9A7B14]" />
+              <div className="rounded-[26px] border border-dashed border-[#2E7D74]/40 bg-[#FBF5E4] p-8 text-center" data-testid="empty-needs">
+                <Soup className="mx-auto h-8 w-8 text-[#2E7D74]" />
                 <p className="mt-3 font-semibold">No needs posted yet</p>
                 <p className="mt-1 text-sm text-muted-foreground">Post today's iftar need. Once a kitchen accepts, donors start funding.</p>
-                {!open && <GoldButton onClick={() => setOpen(true)} className="mt-5" data-testid="button-empty-post"><Plus className="h-4 w-4" /> Post a new need</GoldButton>}
+                <GoldButton onClick={() => setTab("post")} className="mt-5" data-testid="button-empty-post"><Plus className="h-4 w-4" /> Post a need</GoldButton>
               </div>
             ) : needs.map((n, i) => <NeedRow key={n.id} need={n} index={i} />)}
-          </div>
-        </section>
+          </section>
+        )}
       </div>
     </div>
   );

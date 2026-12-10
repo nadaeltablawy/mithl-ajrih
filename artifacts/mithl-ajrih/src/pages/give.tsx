@@ -79,7 +79,7 @@ export default function Give() {
         <p className="mt-2 text-sm text-muted-foreground">Other charities still need meals today.</p>
         <div className="mt-8 flex justify-center gap-3">
           {needs.isError && <GhostButton onClick={() => needs.refetch()} data-testid="button-retry-need">Try again</GhostButton>}
-          <Link href="/" data-testid="link-back-needs" className="inline-flex items-center rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
+          <Link href="/give" data-testid="link-back-needs" className="inline-flex items-center rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">See today's needs</Link>
         </div>
       </div>
     );
@@ -89,7 +89,7 @@ export default function Give() {
 
   return (
     <div className="mx-auto max-w-lg px-5 py-8 sm:py-12">
-      <button onClick={() => (step === 0 ? navigate("/") : go(step - 1))} data-testid="button-back" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+      <button onClick={() => (step === 0 ? navigate("/give") : go(step - 1))} data-testid="button-back" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
         <ArrowLeft className="h-4 w-4" /> {step === 0 ? "Today's needs" : "Back"}
       </button>
 

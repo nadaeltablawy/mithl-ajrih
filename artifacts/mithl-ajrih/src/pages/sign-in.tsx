@@ -55,7 +55,7 @@ export default function SignIn() {
         <GoldButton type="submit" disabled={!!busy} className="w-full" data-testid="button-sign-in">{busy === "form" && <Loader2 className="h-4 w-4 animate-spin" />} Sign in</GoldButton>
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">New here? <Link href="/sign-up" data-testid="link-to-sign-up" className="font-semibold text-[#8A6C0E] hover:underline">Create an account</Link></p>
-      <p className="mt-2 text-center text-xs text-muted-foreground">Donors never need an account. <Link href="/" data-testid="link-signin-give" className="underline">Give iftar</Link></p>
+      <p className="mt-2 text-center text-xs text-muted-foreground">Donors never need an account. <Link href="/give" data-testid="link-signin-give" className="underline">Give iftar</Link></p>
     </AuthCard>
   );
 }

@@ -38,10 +38,11 @@ A mobile-first Ramadan giving demo: donors fund today's iftar meals for fictiona
 
 ## Product
 
-Mobile-first Ramadan iftar giving app connecting Cairo donors, charities, and partner restaurants:
-- **Donor flow (no sign-in):** Browse today's verified, restaurant-accepted iftar needs with meal options, prices, and 2-hour funding cutoffs; fund meals in 3 taps (demo payment only); track an iftar across a 5-step public timeline (Accepted by restaurant → Funded → Cooking → Delivered with photo → Received by charity).
-- **Charity accounts:** Sign up/sign in (demo auto-verified with Verified badge), view My needs first, post today's iftar needs by picking a restaurant (with neighborhood-based suggestion) and one of its meal options, cancel awaiting or zero-donation needs, and confirm delivery receipt.
-- **Restaurant accounts:** Two-step sign-up including 1–3 iftar meal options (name, description, EGP price, optional photo) and one daily kitchen capacity; edit menu and capacity anytime in My kitchen; accept or decline New requests; close funding early to cook funded meals; start cooking Fully funded or Ready to cook orders; mark delivered with a persistent proof-of-delivery photo in App Storage.
+Mobile-first Ramadan iftar giving app with a start page (`/`) and three visually distinct, separated role spaces (with automatic sign-out on "Switch role" or opening a different role's space):
+- **Start page (`/`):** Navy hero with hadith, today's giving totals, three role doors ("I want to give iftar" → `/give`, "I'm a charity" → `/charity`, "I'm a restaurant" → `/restaurant`), and a 4-step "Judges: try it in 3 minutes" walkthrough.
+- **Donor space (`/give`, `/give/:id`, `/thank-you`, `/track/:token`, `/about` — gold accent):** Browse today's verified, restaurant-accepted iftar needs with meal options, prices, and 2-hour funding cutoffs; fund meals in 3 taps (demo payment only, no sign-in); track an iftar across a 5-step public timeline (Accepted by restaurant → Funded → Cooking → Delivered with photo → Received by charity).
+- **Charity space (`/charity` — soft teal `#2E7D74` accent):** Signed-out landing with Sign in, Create a charity account, and Try demo charity. Signed-in view has a role banner and two tabs (`My needs` default, `Post a need`): view status/progress/photos, cancel awaiting or zero-donation needs, confirm delivery receipt, and post needs by picking a suggested nearby restaurant and one of its meal options.
+- **Restaurant space (`/restaurant` — warm terracotta `#B5533C` accent):** Signed-out landing with Sign in, Create a restaurant account (2-step sign-up with 1–3 meal options and daily capacity), and Try demo restaurant. Signed-in view has a role banner with daily capacity bar and three tabs (`New requests` with badge count, `Today's orders`, `My kitchen`): accept/decline requests, close funding early, start cooking Fully funded or Ready to cook orders, mark delivered with a proof photo in App Storage, and edit menu/capacity anytime.
 
 ### Need statuses
 - `awaiting restaurant` — Newly posted by a charity; hidden from donors; counts toward restaurant capacity; charity can cancel; restaurant can Accept or Decline.
@@ -56,11 +57,11 @@ Mobile-first Ramadan iftar giving app connecting Cairo donors, charities, and pa
 
 ## User preferences
 
-- No real payments, real card details, or sign-in in this version.
-- All charities and restaurants are fictional. Keep that disclosure visible.
-- Charity and Restaurant are intentionally placeholders; the user plans to build those in a later prompt.
+- Demo payments only — no real money or card details. Donors never need to sign in; charities and restaurants have full email/password accounts plus one-tap demo accounts.
+- All sample charities and restaurants are fictional. Keep that disclosure visible.
+- Keep the three role spaces (Donor, Charity, Restaurant) clearly separated with distinct role tags and a one-tap "Switch role" back to the start page.
 - Keep this one deployable web app, mobile-first. Do not add unrequested features.
-- User brand: navy `#0F1B2D`, gold `#C9A227`, cream `#FAF6EE`, text `#1C2433`; Inter English, Aref Ruqaa logo, Amiri Arabic.
+- User brand: navy `#0F1B2D`, gold `#C9A227`, cream `#FAF6EE`, text `#1C2433`; role accents: Donor gold `#C9A227`, Charity soft teal `#2E7D74`, Restaurant warm terracotta `#B5533C`; Inter English, Aref Ruqaa logo, Amiri Arabic.
 
 ## Gotchas
 
