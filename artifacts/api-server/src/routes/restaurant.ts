@@ -119,7 +119,7 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
     await client.query("BEGIN");
     await client.query(`SELECT id FROM restaurants WHERE id = $1 FOR UPDATE`, [account.restaurantId]);
     const bookedRes = await client.query(
-      `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target) * feeds), 0)::int AS booked
+      `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
       [account.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
@@ -127,7 +127,7 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
     const booked = Number(bookedRes.rows[0].booked);
     if (input.dailyCapacity < booked) {
       await client.query("ROLLBACK");
-      res.status(409).json({ error: `Daily capacity cannot be lower than today's ${booked} committed servings.` });
+      res.status(409).json({ error: `Daily capacity cannot be lower than today's ${booked} booked meals.` });
       return;
     }
 

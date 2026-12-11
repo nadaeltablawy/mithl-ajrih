@@ -33,7 +33,7 @@ A mobile-first Ramadan giving demo: donors fund today's iftar meals for fictiona
 
 - Use Cairo calendar dates for "today," not the server's timezone.
 - Create fictional needs and matching donations together so seeded progress and totals agree.
-- Create a new day's demo needs without rewriting past dates or deleting donations; this keeps a fresh preview useful after midnight.
+- Reset only demo-mode needs and donations at the start of each Cairo day; preserve real sign-ups and their data.
 - Never run schema DDL at server startup; use development schema push and Replit's managed publish-time schema flow.
 
 ## Product
@@ -67,7 +67,7 @@ Mobile-first Ramadan iftar giving app with a start page (`/`) and three visually
 
 - The demo countdown follows the next fundable demo need; real charity delivery times remain before the 5:00 pm Cairo demo Maghrib.
 - Only seeded demo needs and the two demo accounts use rolling demo schedules (delivery about 4 hours ahead); real sign-ups keep the 2-hour Cairo cutoff and before-Maghrib rule.
-- Keep 3 distinct fundable demo Open needs, 1 Bait El Ful Awaiting request, and at most 4 Al-Noor needs; count capacity by feeds, reuse empty demo rows, and quietly expire duplicates.
+- Keep 3 fundable demo Open needs and exactly 3 Al-Noor/Bait El Ful examples: Awaiting, partly funded Open, and Delivered pending receipt. Capacity counts meals, not people; use `feeds` only for donor-facing people totals.
 - Reset only demo-mode needs and donations once per Cairo day; preserve one delivered sample photo for the Recently funded list.
 - API amounts are server-calculated; row locking prevents concurrent donors from exceeding remaining meals.
 - Reuse a payment request ID on retries to avoid recording a donation twice.

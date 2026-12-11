@@ -46,7 +46,7 @@ function Dashboard() {
     <div className="overflow-x-clip">
       <SpaceBanner role="restaurant">
         <SpaceTag role="restaurant">Restaurant · <span data-testid="text-org-name" className="mx-1">{account.organizationName}</span> · {account.neighborhood}</SpaceTag>
-        <p className="mt-4 text-base sm:text-lg" data-testid="text-capacity">Today: <span className="font-semibold text-[#C9A227] tabular-nums">{kitchen.booked}</span> of <span className="tabular-nums">{kitchen.dailyCapacity}</span> people booked</p>
+        <p className="mt-4 text-base sm:text-lg" data-testid="text-capacity">Today: <span className="font-semibold text-[#C9A227] tabular-nums">{kitchen.booked}</span> of <span className="tabular-nums">{kitchen.dailyCapacity}</span> meals booked</p>
         <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-1000" style={{ width: pct + "%" }} /></div>
       </SpaceBanner>
       <div className="mx-auto max-w-3xl px-4 sm:px-5 py-8 space-y-6 min-w-0">
@@ -101,7 +101,7 @@ function KitchenForm({ kitchen }: { kitchen: Kitchen }) {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState(false);
   const c = Math.floor(Number(cap));
-  const capErr = c > 0 && c < kitchen.booked ? `You already have ${kitchen.booked} people committed today. Capacity can't go below that.` : "";
+  const capErr = c > 0 && c < kitchen.booked ? `You already have ${kitchen.booked} meals booked today. Capacity can't go below that.` : "";
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (busy) return; setOk(false);
     const meals = toInputs(menu);
@@ -125,7 +125,7 @@ function KitchenForm({ kitchen }: { kitchen: Kitchen }) {
       </div>
       {kitchen.meals.length === 0 && <p className="rounded-2xl border border-dashed border-[#C9A227]/60 bg-[#FBF5E4] px-4 py-3 text-sm" data-testid="text-kitchen-unset">Charities only see your kitchen once at least one meal and a daily capacity are saved.</p>}
       <MenuEditor meals={menu} onChange={(m) => { setMenu(m); setOk(false); }} />
-      <Field label="Daily capacity (people per day)" error={capErr || undefined} hint={"People booked today: " + kitchen.booked}>
+      <Field label="Daily capacity (meals per day)" error={capErr || undefined} hint={"Meals booked today: " + kitchen.booked}>
         <TextInput type="number" inputMode="numeric" min={Math.max(1, kitchen.booked)} value={cap} onChange={(e) => { setCap(e.target.value); setOk(false); }} data-testid="input-capacity" />
       </Field>
       {err && <ErrorNote message={err} />}

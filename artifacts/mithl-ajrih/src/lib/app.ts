@@ -49,6 +49,12 @@ export function mealUnitLabel(mealName: string, count: number): string {
   return name + "s";
 }
 
+export function mealPriceUnitLabel(mealName: string): string {
+  const name = mealName.trim().toLowerCase();
+  if (name.split(/\s+/).includes("tray")) return "tray";
+  return "meal";
+}
+
 export function peopleLabel(count: number): string {
   return count === 1 ? "1 fasting person" : `${count} fasting people`;
 }

@@ -46,7 +46,9 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
       <div className="mt-6">
         {full ? (
           <div className="flex items-center justify-between gap-3">
-            {fullyFunded ? <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"status-funded-" + need.id}>
+            {need.status === "delivered" ? (
+              <Link href={"/track/" + need.trackingToken} data-testid={"link-delivered-photo-" + need.id} className="text-sm font-semibold text-[#8A6C0E] hover:underline">Delivered ✓ — see photo</Link>
+            ) : fullyFunded ? <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"status-funded-" + need.id}>
               <Check className="h-4 w-4" /> Fully funded — <span dir="rtl" lang="ar" className="font-amiri text-base">الحمد لله</span>
             </p> : <p className="text-sm font-semibold text-muted-foreground" data-testid={"status-closed-" + need.id}>Funding closed</p>}
             <button disabled data-testid={"button-give-" + need.id} className="rounded-full bg-[#E8DFC9] px-5 py-2.5 text-sm font-semibold text-[#1C2433]/45 cursor-not-allowed">Give iftar</button>

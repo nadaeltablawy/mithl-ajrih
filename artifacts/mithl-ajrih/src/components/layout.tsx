@@ -19,7 +19,7 @@ export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
 }
 
 export const ROLE_COLORS = {
-  donor: { bg: "#C9A227", fg: "#0F1B2D", label: "Give iftar" },
+  donor: { bg: "#C9A227", fg: "#0F1B2D", label: "Donor" },
   charity: { bg: "#2E7D74", fg: "#FAF6EE", label: "Charity" },
   restaurant: { bg: "#B5533C", fg: "#FAF6EE", label: "Restaurant" },
 } as const;

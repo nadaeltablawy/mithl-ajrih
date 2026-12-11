@@ -33,7 +33,7 @@ async function getCapacity(
   );
   if (!restaurant.rowCount) return { capacity: 0, booked: 0, remaining: 0 };
   const bookedResult = await connection.query(
-    `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target) * feeds), 0)::int AS booked
+    `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
      FROM iftar_needs
      WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])
        AND ($4::int IS NULL OR id <> $4)`,
@@ -170,7 +170,7 @@ export async function seedToday(): Promise<void> {
              decline_reason=NULL, accepted_at=NOW()-INTERVAL '40 minutes',
              funded_at=NOW()-INTERVAL '30 minutes', funding_closed_at=NOW()-INTERVAL '30 minutes',
              cooking_at=NOW()-INTERVAL '20 minutes', delivered_at=NOW()-INTERVAL '10 minutes',
-             received_at=NOW()-INTERVAL '5 minutes'
+              received_at=NULL
            WHERE id=$11`,
           [
             charityIds[0], restaurantIds[0], mealOptionIds[0][1],
@@ -190,12 +190,11 @@ export async function seedToday(): Promise<void> {
     const existingNeeds = await client.query(
       `SELECT id FROM iftar_needs
        WHERE demo_mode = true
-         AND status IN ('awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking')
-         AND date = ANY($1::date[])
+         AND date BETWEEN $1::date AND $1::date + 14
        LIMIT 1`,
-      [[date, nextCairoDate(date), demoDate]],
+      [date],
     );
-    if (!existingNeeds.rowCount) {
+    if (dailyReset || !existingNeeds.rowCount) {
       // Seed three fundable needs and two recently-funded examples within restaurant capacity.
       const needs = [
         {
@@ -214,6 +213,11 @@ export async function seedToday(): Promise<void> {
           note: "Ready to cook the meals already funded",
         },
         {
+          c: 0, r: 0, m: 1, target: 10, funded: 3, status: "open",
+          place: "Shubra community courtyard", hhmm: demoTime,
+          note: "Partly funded meals for Shubra families",
+        },
+        {
           c: 1, r: 1, m: 0, target: 60, funded: 15, status: "open",
           place: "Imbaba community center", hhmm: demoTime,
           note: "Evening iftar table for Imbaba families",
@@ -222,11 +226,6 @@ export async function seedToday(): Promise<void> {
           c: 2, r: 2, m: 0, target: 40, funded: 10, status: "open",
           place: "Ain Shams neighborhood kitchen", hhmm: demoTime,
           note: "Daily warm meals for Ain Shams neighbors",
-        },
-        {
-          c: 3, r: 1, m: 1, target: 50, funded: 0, status: "open",
-          place: "Sayeda Zeinab community courtyard", hhmm: demoTime,
-          note: "Workers and passersby before Maghrib",
         },
       ];
 
@@ -352,11 +351,11 @@ export async function seedToday(): Promise<void> {
     const overbookedDates = await client.query(
       `SELECT n.restaurant_id AS "restaurantId", n.date::text AS date,
          r.daily_capacity AS capacity,
-         SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)::int AS booked
+         SUM(COALESCE(n.meals_to_cook, n.meals_target))::int AS booked
        FROM iftar_needs n JOIN restaurants r ON r.id = n.restaurant_id
        WHERE n.date BETWEEN $1 AND $2 AND n.status = ANY($3::text[])
        GROUP BY n.restaurant_id, n.date, r.daily_capacity
-       HAVING SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds) > r.daily_capacity`,
+        HAVING SUM(COALESCE(n.meals_to_cook, n.meals_target)) > r.daily_capacity`,
       [date, nextCairoDate(date), ACTIVE_CAPACITY_STATUSES],
     );
     for (const day of overbookedDates.rows) {
@@ -365,13 +364,13 @@ export async function seedToday(): Promise<void> {
         `SELECT id, meals_target AS target, meals_funded AS funded, feeds
          FROM iftar_needs
          WHERE demo_mode = true AND restaurant_id = $1 AND date = $2 AND status = 'open'
-         ORDER BY (meals_funded = 0) DESC, (meals_target - meals_funded) * feeds DESC, id DESC`,
+         ORDER BY (meals_funded = 0) DESC, meals_target - meals_funded DESC, id DESC`,
         [day.restaurantId, day.date],
       );
       for (const row of open.rows) {
         if (booked <= Number(day.capacity)) break;
-        const target = Number(row.target) * Number(row.feeds);
-        const funded = Number(row.funded) * Number(row.feeds);
+        const target = Number(row.target);
+        const funded = Number(row.funded);
         if (Number(row.funded) > 0) {
           await client.query(
             `UPDATE iftar_needs SET status = 'ready to cook', meals_to_cook = meals_funded,
@@ -392,7 +391,7 @@ export async function seedToday(): Promise<void> {
       }
       if (booked > Number(day.capacity)) {
         const awaiting = await client.query(
-          `SELECT id, meals_target AS target, feeds
+          `SELECT id, meals_target AS target
            FROM iftar_needs WHERE demo_mode = true AND restaurant_id = $1 AND date = $2
              AND status = 'awaiting restaurant'
            ORDER BY id DESC`,
@@ -401,11 +400,10 @@ export async function seedToday(): Promise<void> {
         for (const row of awaiting.rows) {
           if (booked <= Number(day.capacity)) break;
           const currentTarget = Number(row.target);
-          const feeds = Number(row.feeds);
-          const reducibleTo = Math.max(1, Math.floor((currentTarget * feeds - (booked - Number(day.capacity))) / feeds));
+          const reducibleTo = Math.max(1, currentTarget - (booked - Number(day.capacity)));
           if (reducibleTo < currentTarget) {
             await client.query(`UPDATE iftar_needs SET meals_target = $1 WHERE id = $2 AND meals_funded = 0`, [reducibleTo, row.id]);
-            booked -= (currentTarget - reducibleTo) * feeds;
+            booked -= currentTarget - reducibleTo;
           }
         }
       }
@@ -425,7 +423,7 @@ export async function seedToday(): Promise<void> {
       let hasCapacity = false;
       for (let offset = 0; offset < 14; offset++) {
         const booking = await getCapacity(client, Number(row.restaurantId), scheduledDate, Number(row.id));
-        if (booking.remaining >= Number(row.target) * Number(row.feeds)) {
+        if (booking.remaining >= Number(row.target)) {
           hasCapacity = true;
           break;
         }
@@ -466,7 +464,7 @@ export async function seedToday(): Promise<void> {
       if (alreadyExists) continue;
 
       const booking = await getCapacity(client, restaurantId, demoDate);
-      const maxUnits = Math.floor(booking.remaining / meal.feeds);
+      const maxUnits = booking.remaining;
       if (maxUnits < 1) continue;
       const target = Math.min(10, maxUnits);
       const reusable = await client.query(
@@ -505,24 +503,32 @@ export async function seedToday(): Promise<void> {
       activeOpen.rows.push({ charity: charityId, meal: mealOptionId, restaurant: restaurantId, place: slot.place });
     }
 
-    // Create one compact Bait El Ful request only when its people-capacity allows it.
+    // Create one Al-Noor/Bait El Ful request only when its meal capacity allows it.
     const finalAwaiting = await client.query(
       `SELECT id FROM iftar_needs
        WHERE demo_mode = true AND restaurant_id = $1 AND status = 'awaiting restaurant'
        ORDER BY (charity_id = $2) DESC, date DESC, id DESC LIMIT 1`,
       [restaurantIds[0], charityIds[0]],
     );
-    if (!finalAwaiting.rowCount) {
+    const journeyRequest = await client.query(
+      `SELECT id FROM iftar_needs
+       WHERE demo_mode = true AND charity_id = $1 AND restaurant_id = $2
+         AND note = 'Demo request — accept this to begin the judges'' journey'
+         AND date BETWEEN $3::date AND $3::date + 14
+       LIMIT 1`,
+      [charityIds[0], restaurantIds[0], date],
+    );
+    if (!finalAwaiting.rowCount && !journeyRequest.rowCount) {
       const meal = mealSeed[0][1];
       let awaitingDate = demoDate;
       let booking = await getCapacity(client, restaurantIds[0], awaitingDate);
-      let hasCapacity = booking.remaining >= meal.feeds;
+      let hasCapacity = booking.remaining >= 1;
       for (let offset = 0; !hasCapacity && offset < 14; offset++) {
         awaitingDate = nextCairoDate(awaitingDate);
         booking = await getCapacity(client, restaurantIds[0], awaitingDate);
-        hasCapacity = booking.remaining >= meal.feeds;
+        hasCapacity = booking.remaining >= 1;
       }
-      const target = Math.min(10, Math.floor(booking.remaining / meal.feeds));
+      const target = Math.min(10, booking.remaining);
       if (hasCapacity && target > 0) {
         const reusable = await client.query(
           `SELECT id FROM iftar_needs n

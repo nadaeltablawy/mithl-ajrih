@@ -344,7 +344,7 @@ export async function fetchRestaurantOrdersForDate(restaurantId: number, date: s
 export async function fetchKitchenWithMeals(restaurantId: number, date: string) {
   const rRes = await pool.query(
     `SELECT r.id, r.name, r.neighborhood, r.daily_capacity AS "dailyCapacity",
-        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)
+        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
           FILTER (WHERE n.status = ANY($3::text[])), 0)::int AS booked
       FROM restaurants r
       LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $2
@@ -388,12 +388,12 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
 export async function fetchAvailableKitchens(date: string) {
   const rRes = await pool.query(
     `SELECT r.id, r.name, r.neighborhood, r.daily_capacity AS "dailyCapacity",
-        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)
+        COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
           FILTER (WHERE n.status = ANY($2::text[])), 0)::int AS booked
       FROM restaurants r
       LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $1
       GROUP BY r.id
-      HAVING r.daily_capacity - COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target) * n.feeds)
+      HAVING r.daily_capacity - COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
         FILTER (WHERE n.status = ANY($2::text[])), 0) > 0
       ORDER BY r.name`,
     [date, ACTIVE_CAPACITY_STATUSES],

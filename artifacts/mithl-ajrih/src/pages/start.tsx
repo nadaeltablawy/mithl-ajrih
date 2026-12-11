@@ -41,8 +41,9 @@ export default function Start() {
             { k: "needs", label: "Needs fully funded", v: summary.data?.fullyFundedNeeds },
           ].map((s) => (
             <div key={s.k} className="px-3 py-5 sm:px-6 sm:py-6 text-center sm:text-left">
-              {summary.isLoading ? <div className="mx-auto sm:mx-0 h-8 w-12 rounded-lg bg-muted animate-pulse" /> :
-                <p className="text-2xl sm:text-3xl font-semibold tabular-nums text-[#0F1B2D]" data-testid={"text-summary-" + s.k}>{summary.isError ? "—" : s.v ?? 0}</p>}
+              <p className="text-2xl sm:text-3xl font-semibold tabular-nums text-[#0F1B2D]" data-testid={"text-summary-" + s.k}>
+                {summary.isLoading || summary.isError ? "–" : s.v ?? 0}
+              </p>
               <p className="mt-1 text-[11px] sm:text-xs leading-snug text-muted-foreground">{s.label}</p>
             </div>
           ))}

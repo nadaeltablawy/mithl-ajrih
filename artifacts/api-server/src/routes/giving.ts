@@ -42,10 +42,14 @@ router.get("/summary", async (_req, res): Promise<void> => {
       (SELECT COUNT(*)::int FROM donations d
         JOIN iftar_needs i ON i.id = d.need_id
         JOIN charities c2 ON c2.id = i.charity_id
-        WHERE i.date = $1 AND c2.verified = true AND i.status = ANY($2::text[])) AS "donorsCount"
+        WHERE c2.verified = true AND i.status = ANY($2::text[])
+          AND ((i.demo_mode = false AND i.date = $1)
+            OR (i.demo_mode = true AND i.date BETWEEN $1::date AND $1::date + 14))) AS "donorsCount"
     FROM iftar_needs n
     JOIN charities c ON c.id = n.charity_id
-    WHERE n.date = $1 AND c.verified = true AND n.status = ANY($2::text[])`,
+    WHERE c.verified = true AND n.status = ANY($2::text[])
+      AND ((n.demo_mode = false AND n.date = $1)
+        OR (n.demo_mode = true AND n.date BETWEEN $1::date AND $1::date + 14))`,
     [date, DONOR_VISIBLE_STATUSES],
   );
   res.json(GetSummaryResponse.parse({ ...result.rows[0], date }));

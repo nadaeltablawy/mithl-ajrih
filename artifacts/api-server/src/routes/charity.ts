@@ -108,19 +108,19 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
     const option = optRes.rows[0];
 
     const bookedRes = await client.query(
-       `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target) * feeds), 0)::int AS booked
+       `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
       [input.restaurantId, deliveryDate, ACTIVE_CAPACITY_STATUSES],
     );
     const booked = Number(bookedRes.rows[0].booked);
     const remaining = Number(restaurant.daily_capacity) - booked;
-    const capacityNeeded = input.meals * Number(option.feeds);
+    const capacityNeeded = input.meals;
     if (capacityNeeded > remaining) {
       await client.query("ROLLBACK");
       res.status(409).json({
         error: remaining > 0
-          ? `Only ${remaining} servings of capacity left at this restaurant today.`
+          ? `Only ${remaining} meals of capacity left at this restaurant today.`
           : "This restaurant has no remaining capacity today. Please pick another restaurant.",
       });
       return;
