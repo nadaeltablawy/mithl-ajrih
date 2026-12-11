@@ -73,6 +73,20 @@ export function minutesUntilCairoDateTime(date: string, hhmm: string): number {
     pseudoUtcMinutes(now.year, now.month, now.day, now.hour, now.minute);
 }
 
+/**
+ * Demo needs stay dated on the current Cairo day so they count toward today's
+ * capacity and totals, even when a +4h rolling time wraps past midnight (e.g. 01:30).
+ */
+export function demoMinutesUntilDelivery(date: string, hhmm: string): number {
+  const raw = minutesUntilCairoDateTime(date, hhmm);
+  const now = cairoClockNow();
+  const today = `${now.year}-${String(now.month).padStart(2, "0")}-${String(now.day).padStart(2, "0")}`;
+  if (date === today && raw < 0 && raw + 1440 <= 480) {
+    return raw + 1440;
+  }
+  return raw;
+}
+
 export function nextCairoDate(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
   const next = new Date(Date.UTC(year, month - 1, day + 1));
@@ -215,7 +229,7 @@ export function formatNeedRow(row: Record<string, unknown>) {
   const cutoff = cutoffMinutes(deliveryTimeHhmm);
   const demoMode = Boolean(row.demoMode);
   const date = String(row.date);
-  const minutesUntilDelivery = demoMode ? minutesUntilCairoDateTime(date, deliveryTimeHhmm) : null;
+  const minutesUntilDelivery = demoMode ? demoMinutesUntilDelivery(date, deliveryTimeHhmm) : null;
   const fundingClosed =
     status !== "open" && status !== "awaiting restaurant"
       ? true
@@ -257,7 +271,9 @@ export function formatNeedRow(row: Record<string, unknown>) {
     note: String(row.note ?? ""),
     status,
     declineReason: typeof row.declineReason === "string" ? row.declineReason : null,
-    photoUrl: photoObjectPath ? `/api/storage${photoObjectPath}` : null,
+    photoUrl: photoObjectPath
+      ? (photoObjectPath.startsWith("/objects/") ? `/api/storage${photoObjectPath}` : photoObjectPath)
+      : null,
     trackingToken: String(row.trackingToken),
     acceptedAt: toIso(row.acceptedAt),
     fundedAt: toIso(row.fundedAt),
@@ -306,9 +322,11 @@ export async function fetchVerifiedNeedsForDate(date: string) {
     [date, tomorrow, DONOR_VISIBLE_STATUSES],
   );
   const formatted = result.rows.map(formatNeedRow);
+  const minutesLeft = (need: (typeof formatted)[number]) =>
+    need.demoMinutesUntilDelivery ?? (parseHhmmToMinutes(need.deliveryTimeHhmm) - cairoNowMinutes());
   const fundable = formatted
     .filter((need) => need.status === "open" && !need.fundingClosed && need.mealsFunded < need.mealsTarget)
-    .sort((a, b) => `${a.date}T${a.deliveryTimeHhmm}`.localeCompare(`${b.date}T${b.deliveryTimeHhmm}`));
+    .sort((a, b) => minutesLeft(a) - minutesLeft(b) || a.id - b.id);
   const recentTimestamp = (need: (typeof formatted)[number]) =>
     Date.parse(need.deliveredAt || need.cookingAt || need.fundedAt || need.acceptedAt || "") || 0;
   const recentlyFunded = formatted
@@ -347,7 +365,8 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
         COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
           FILTER (WHERE n.status = ANY($3::text[])), 0)::int AS booked
       FROM restaurants r
-      LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $2
+      LEFT JOIN iftar_needs n ON n.restaurant_id = r.id
+        AND (n.date = $2 OR (n.demo_mode = true AND n.date BETWEEN $2::date AND $2::date + 14))
       WHERE r.id = $1
       GROUP BY r.id`,
     [restaurantId, date, ACTIVE_CAPACITY_STATUSES],
@@ -391,7 +410,8 @@ export async function fetchAvailableKitchens(date: string) {
         COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
           FILTER (WHERE n.status = ANY($2::text[])), 0)::int AS booked
       FROM restaurants r
-      LEFT JOIN iftar_needs n ON n.restaurant_id = r.id AND n.date = $1
+      LEFT JOIN iftar_needs n ON n.restaurant_id = r.id
+        AND (n.date = $1 OR (n.demo_mode = true AND n.date BETWEEN $1::date AND $1::date + 14))
       GROUP BY r.id
       HAVING r.daily_capacity - COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
         FILTER (WHERE n.status = ANY($2::text[])), 0) > 0

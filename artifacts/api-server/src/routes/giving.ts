@@ -13,11 +13,11 @@ import {
   addCairoMinutes,
   cairoNowMinutes,
   cutoffMinutes,
+  demoMinutesUntilDelivery,
   DONOR_VISIBLE_STATUSES,
   formatDemoDeliveryTime,
   fetchNeedByToken,
   fetchVerifiedNeedsForDate,
-  minutesUntilCairoDateTime,
   syncExpiredCutoffs,
 } from "../lib/needs";
 
@@ -117,14 +117,14 @@ router.post("/donations", async (req, res): Promise<void> => {
     const demoMode = Boolean(need.demo_mode);
     // Demo fixtures roll their schedule forward at cutoff; real needs keep the fixed Cairo cutoff.
     if (demoMode && need.status === "open" &&
-        minutesUntilCairoDateTime(String(need.date_text), String(need.delivery_time_hhmm || "16:45")) <= 120) {
+        demoMinutesUntilDelivery(String(need.date_text), String(need.delivery_time_hhmm || "16:45")) <= 120) {
       const next = addCairoMinutes(240);
       await client.query(
         `UPDATE iftar_needs SET date = $1, delivery_time_hhmm = $2, delivery_time = $3,
            funding_closed_at = NULL WHERE id = $4 AND demo_mode = true AND status = 'open'`,
-        [next.date, next.time, formatDemoDeliveryTime(next.date, next.time), need.id],
+        [date, next.time, formatDemoDeliveryTime(next.date, next.time), need.id],
       );
-      need.date_text = next.date;
+      need.date_text = date;
       need.delivery_time_hhmm = next.time;
     } else if (!demoMode && need.status === "open" && need.date_text === date) {
       const cutoff = cutoffMinutes(String(need.delivery_time_hhmm || "16:45"));

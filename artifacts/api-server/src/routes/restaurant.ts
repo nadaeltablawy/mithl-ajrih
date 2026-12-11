@@ -121,7 +121,9 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
     const bookedRes = await client.query(
       `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
-       WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
+       WHERE restaurant_id = $1
+         AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
+         AND status = ANY($3::text[])`,
       [account.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
     );
     const booked = Number(bookedRes.rows[0].booked);

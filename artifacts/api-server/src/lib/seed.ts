@@ -3,14 +3,20 @@ import { hashPassword } from "./auth";
 import {
   ACTIVE_CAPACITY_STATUSES,
   addCairoMinutes,
+  demoMinutesUntilDelivery,
   formatDemoDeliveryTime,
-  minutesUntilCairoDateTime,
   nextCairoDate,
 } from "./needs";
 
 export const DEMO_CHARITY_EMAIL = "charity@mithlajrih.demo";
 export const DEMO_RESTAURANT_EMAIL = "restaurant@mithlajrih.demo";
 const DEMO_PASSWORD = "Ramadan2026!";
+const DEMO_DELIVERY_PHOTO_PATH = "/demo-delivery.jpg";
+const SEED_COOLDOWN_MS = 30_000;
+
+let lastSeededDate: string | null = null;
+let lastSeededAt = 0;
+let inflightSeed: Promise<void> | null = null;
 
 export function cairoDate(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -35,7 +41,9 @@ async function getCapacity(
   const bookedResult = await connection.query(
     `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
      FROM iftar_needs
-     WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])
+     WHERE restaurant_id = $1
+       AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
+       AND status = ANY($3::text[])
        AND ($4::int IS NULL OR id <> $4)`,
     [restaurantId, date, ACTIVE_CAPACITY_STATUSES, excludeNeedId ?? null],
   );
@@ -44,7 +52,25 @@ async function getCapacity(
   return { capacity, booked, remaining: Math.max(0, capacity - booked) };
 }
 
-export async function seedToday(): Promise<void> {
+export async function seedToday(options?: { force?: boolean }): Promise<void> {
+  const today = cairoDate();
+  if (!options?.force && lastSeededDate === today && Date.now() - lastSeededAt < SEED_COOLDOWN_MS) {
+    return;
+  }
+  if (inflightSeed) {
+    return inflightSeed;
+  }
+  const run = runSeedToday().then(() => {
+    lastSeededDate = cairoDate();
+    lastSeededAt = Date.now();
+  }).finally(() => {
+    if (inflightSeed === run) inflightSeed = null;
+  });
+  inflightSeed = run;
+  return run;
+}
+
+async function runSeedToday(): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -133,8 +159,15 @@ export async function seedToday(): Promise<void> {
     }
 
     const demoSchedule = addCairoMinutes(240);
-    const demoDate = demoSchedule.date;
+    const demoScheduleDate = demoSchedule.date;
     const demoTime = demoSchedule.time;
+
+    // Keep demo needs dated on the current Cairo day so they always count toward today's capacity.
+    await client.query(
+      `UPDATE iftar_needs SET date = $1
+       WHERE demo_mode = true AND date > $1::date`,
+      [date],
+    );
 
     const seedState = await client.query(
       `SELECT reset_date::text AS "resetDate" FROM demo_seed_state WHERE id = 1 FOR UPDATE`,
@@ -174,8 +207,8 @@ export async function seedToday(): Promise<void> {
            WHERE id=$11`,
           [
             charityIds[0], restaurantIds[0], mealOptionIds[0][1],
-            mealSeed[0][1].name, mealSeed[0][1].description, demoDate, mealSeed[0][1].feeds,
-            mealSeed[0][1].price, formatDemoDeliveryTime(demoDate, demoTime), demoTime,
+            mealSeed[0][1].name, mealSeed[0][1].description, date, mealSeed[0][1].feeds,
+            mealSeed[0][1].price, formatDemoDeliveryTime(demoScheduleDate, demoTime), demoTime,
             keepPhotoNeedId,
           ],
         );
@@ -246,8 +279,8 @@ export async function seedToday(): Promise<void> {
               CASE WHEN $16 IN ('fully funded', 'ready to cook') THEN NOW() ELSE NULL END) RETURNING id`,
           [
             charityIds[n.c], restaurantIds[n.r], optId, opt.name, opt.description,
-             demoDate, n.target, n.funded, mealsToCook, opt.feeds, opt.price,
-             n.place, formatDemoDeliveryTime(demoDate, n.hhmm), n.hhmm, n.note, n.status, acceptedAt, fundedAt,
+            date, n.target, n.funded, mealsToCook, opt.feeds, opt.price,
+            n.place, formatDemoDeliveryTime(demoScheduleDate, n.hhmm), n.hhmm, n.note, n.status, acceptedAt, fundedAt,
           ],
         );
         let remaining = n.funded;
@@ -417,24 +450,101 @@ export async function seedToday(): Promise<void> {
        WHERE demo_mode = true AND status IN ('open', 'awaiting restaurant')`,
     );
     for (const row of expiringDemo.rows) {
-      if (minutesUntilCairoDateTime(String(row.date), String(row.time)) > 120) continue;
+      if (demoMinutesUntilDelivery(String(row.date), String(row.time)) > 120) continue;
       const schedule = addCairoMinutes(240);
-      let scheduledDate = schedule.date;
-      let hasCapacity = false;
-      for (let offset = 0; offset < 14; offset++) {
-        const booking = await getCapacity(client, Number(row.restaurantId), scheduledDate, Number(row.id));
-        if (booking.remaining >= Number(row.target)) {
-          hasCapacity = true;
-          break;
-        }
-        scheduledDate = nextCairoDate(scheduledDate);
-      }
-      if (!hasCapacity) continue;
+      const booking = await getCapacity(client, Number(row.restaurantId), date, Number(row.id));
+      if (booking.remaining < Number(row.target)) continue;
       await client.query(
         `UPDATE iftar_needs SET date = $1, delivery_time_hhmm = $2,
            delivery_time = $3, funding_closed_at = NULL
          WHERE id = $4 AND demo_mode = true AND status IN ('open', 'awaiting restaurant')`,
-        [scheduledDate, schedule.time, formatDemoDeliveryTime(scheduledDate, schedule.time), row.id],
+        [date, schedule.time, formatDemoDeliveryTime(schedule.date, schedule.time), row.id],
+      );
+    }
+
+    // Ensure Al-Noor + Bait El Ful always has its Open partly funded need on demand (including right after deploy).
+    const alNoorOpen = await client.query(
+      `SELECT id FROM iftar_needs
+       WHERE demo_mode = true AND charity_id = $1 AND restaurant_id = $2 AND date = $3
+         AND (
+           (status = 'open' AND meals_funded > 0 AND meals_funded < meals_target)
+           OR delivery_place = 'Shubra community courtyard'
+         )
+       LIMIT 1`,
+      [charityIds[0], restaurantIds[0], date],
+    );
+    if (!alNoorOpen.rowCount) {
+      const booking = await getCapacity(client, restaurantIds[0], date);
+      const target = Math.min(10, booking.remaining);
+      if (target >= 4) {
+        const meal = mealSeed[0][1];
+        const funded = 3;
+        const ins = await client.query(
+          `INSERT INTO iftar_needs (
+             charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
+             meals_target, meals_funded, feeds, price_per_meal, delivery_place, delivery_time,
+             delivery_time_hhmm, note, status, demo_mode, accepted_at, funded_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'open',true,NOW(),NOW())
+           RETURNING id`,
+          [
+            charityIds[0], restaurantIds[0], mealOptionIds[0][1], meal.name, meal.description,
+            date, target, funded, meal.feeds, meal.price, "Shubra community courtyard",
+            formatDemoDeliveryTime(demoScheduleDate, demoTime), demoTime,
+            "Partly funded meals for Shubra families",
+          ],
+        );
+        const newId = Number(ins.rows[0].id);
+        await client.query(
+          `INSERT INTO donations (need_id, meals, amount, donor_name, anonymous, request_id)
+           VALUES ($1,$2,$3,NULL,true,$4)`,
+          [newId, funded, funded * meal.price, `demo-alnoor-open-${date}-${newId}`],
+        );
+      }
+    }
+
+    // Ensure Al-Noor + Bait El Ful always has a Delivered demo need with photo proof on demand.
+    const alNoorDelivered = await client.query(
+      `SELECT id, photo_object_path AS "photoObjectPath" FROM iftar_needs
+       WHERE demo_mode = true AND charity_id = $1 AND restaurant_id = $2
+         AND status = 'delivered' AND date = $3
+       ORDER BY (photo_object_path IS NOT NULL) DESC, id DESC
+       LIMIT 1`,
+      [charityIds[0], restaurantIds[0], date],
+    );
+    if (!alNoorDelivered.rowCount) {
+      const booking = await getCapacity(client, restaurantIds[0], date);
+      const target = Math.min(10, booking.remaining);
+      if (target >= 1) {
+        const meal = mealSeed[0][1];
+        const ins = await client.query(
+          `INSERT INTO iftar_needs (
+             charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
+             meals_target, meals_funded, meals_to_cook, feeds, price_per_meal,
+             delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode,
+             photo_object_path, accepted_at, funded_at, funding_closed_at, cooking_at, delivered_at, received_at
+           ) VALUES (
+             $1,$2,$3,$4,$5,$6,$7,$7,$7,$8,$9,
+             'Shubra community hall',$10,$11,'Delivered with photo proof','delivered',true,
+             $12,NOW()-INTERVAL '40 minutes',NOW()-INTERVAL '30 minutes',NOW()-INTERVAL '30 minutes',
+             NOW()-INTERVAL '20 minutes',NOW()-INTERVAL '10 minutes',NULL
+           ) RETURNING id`,
+          [
+            charityIds[0], restaurantIds[0], mealOptionIds[0][1], meal.name, meal.description,
+            date, target, meal.feeds, meal.price,
+            formatDemoDeliveryTime(demoScheduleDate, demoTime), demoTime, DEMO_DELIVERY_PHOTO_PATH,
+          ],
+        );
+        const newId = Number(ins.rows[0].id);
+        await client.query(
+          `INSERT INTO donations (need_id, meals, amount, donor_name, anonymous, request_id)
+           VALUES ($1,$2,$3,NULL,true,$4)`,
+          [newId, target, target * meal.price, `demo-alnoor-delivered-${date}-${newId}`],
+        );
+      }
+    } else if (!alNoorDelivered.rows[0].photoObjectPath) {
+      await client.query(
+        `UPDATE iftar_needs SET photo_object_path = $1 WHERE id = $2`,
+        [DEMO_DELIVERY_PHOTO_PATH, alNoorDelivered.rows[0].id],
       );
     }
 
@@ -463,7 +573,7 @@ export async function seedToday(): Promise<void> {
         Number(row.restaurant) === restaurantId && String(row.place) === slot.place);
       if (alreadyExists) continue;
 
-      const booking = await getCapacity(client, restaurantId, demoDate);
+      const booking = await getCapacity(client, restaurantId, date);
       const maxUnits = booking.remaining;
       if (maxUnits < 1) continue;
       const target = Math.min(10, maxUnits);
@@ -475,9 +585,9 @@ export async function seedToday(): Promise<void> {
         [restaurantId],
       );
       const values = [
-        charityId, restaurantId, mealOptionId, meal.name, meal.description, demoDate,
+        charityId, restaurantId, mealOptionId, meal.name, meal.description, date,
         target, meal.feeds, meal.price, slot.place,
-        formatDemoDeliveryTime(demoDate, demoTime), demoTime, slot.note,
+        formatDemoDeliveryTime(demoScheduleDate, demoTime), demoTime, slot.note,
       ];
       if (reusable.rowCount) {
         await client.query(
@@ -520,16 +630,9 @@ export async function seedToday(): Promise<void> {
     );
     if (!finalAwaiting.rowCount && !journeyRequest.rowCount) {
       const meal = mealSeed[0][1];
-      let awaitingDate = demoDate;
-      let booking = await getCapacity(client, restaurantIds[0], awaitingDate);
-      let hasCapacity = booking.remaining >= 1;
-      for (let offset = 0; !hasCapacity && offset < 14; offset++) {
-        awaitingDate = nextCairoDate(awaitingDate);
-        booking = await getCapacity(client, restaurantIds[0], awaitingDate);
-        hasCapacity = booking.remaining >= 1;
-      }
+      const booking = await getCapacity(client, restaurantIds[0], date);
       const target = Math.min(10, booking.remaining);
-      if (hasCapacity && target > 0) {
+      if (target > 0) {
         const reusable = await client.query(
           `SELECT id FROM iftar_needs n
            WHERE n.demo_mode = true AND n.status = 'not funded' AND n.meals_funded = 0
@@ -539,8 +642,8 @@ export async function seedToday(): Promise<void> {
         );
         const values = [
           charityIds[0], restaurantIds[0], mealOptionIds[0][1], meal.name, meal.description,
-          awaitingDate, target, meal.feeds, meal.price, "Shubra community hall",
-          formatDemoDeliveryTime(awaitingDate, demoTime), demoTime,
+          date, target, meal.feeds, meal.price, "Shubra community hall",
+          formatDemoDeliveryTime(demoScheduleDate, demoTime), demoTime,
           "Demo request — accept this to begin the judges' journey",
         ];
         if (reusable.rowCount) {

@@ -67,9 +67,10 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
   const nowMin = cairoNowMinutes();
   const [requestedHour, requestedMinute] = input.deliveryTime.split(":").map(Number);
   const requestedMin = requestedHour * 60 + requestedMinute;
-  const deliveryDate = demoMode && requestedMin <= nowMin ? nextCairoDate(date) : date;
+  const deliveryDate = date;
+  const displayDate = demoMode && requestedMin <= nowMin ? nextCairoDate(date) : date;
   if (demoMode) {
-    const untilDelivery = minutesUntilCairoDateTime(deliveryDate, input.deliveryTime);
+    const untilDelivery = minutesUntilCairoDateTime(displayDate, input.deliveryTime);
     if (untilDelivery < 120) {
       res.status(400).json({ error: "Demo delivery must be at least 2 hours from now. Choose a later time." });
       return;
@@ -110,7 +111,9 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
     const bookedRes = await client.query(
        `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
-       WHERE restaurant_id = $1 AND date = $2 AND status = ANY($3::text[])`,
+       WHERE restaurant_id = $1
+         AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
+         AND status = ANY($3::text[])`,
       [input.restaurantId, deliveryDate, ACTIVE_CAPACITY_STATUSES],
     );
     const booked = Number(bookedRes.rows[0].booked);
@@ -144,7 +147,7 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
         option.feeds,
         option.price_per_meal,
         input.deliveryPlace.trim(),
-        demoMode ? formatDemoDeliveryTime(deliveryDate, input.deliveryTime) : formatDeliveryTime(input.deliveryTime),
+        demoMode ? formatDemoDeliveryTime(displayDate, input.deliveryTime) : formatDeliveryTime(input.deliveryTime),
         input.deliveryTime,
         input.note.trim(),
         demoMode,

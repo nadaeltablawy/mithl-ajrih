@@ -19,7 +19,14 @@ const steps = [
 
 export default function Start() {
   usePageMeta("Give an iftar. Earn the same reward.", "Donors fund iftar meals, charities post needs, restaurants cook and deliver before Maghrib in Cairo.");
-  const summary = useGetSummary({ query: { queryKey: getGetSummaryQueryKey(), refetchInterval: 30000 } });
+  const summary = useGetSummary({
+    query: {
+      queryKey: getGetSummaryQueryKey(),
+      refetchInterval: 30000,
+      retry: 2,
+      retryDelay: 800,
+    },
+  });
   return (
     <div>
       <section className="night-sky relative overflow-hidden text-[#FAF6EE]">
@@ -42,7 +49,7 @@ export default function Start() {
           ].map((s) => (
             <div key={s.k} className="px-3 py-5 sm:px-6 sm:py-6 text-center sm:text-left">
               <p className="text-2xl sm:text-3xl font-semibold tabular-nums text-[#0F1B2D]" data-testid={"text-summary-" + s.k}>
-                {summary.isLoading || summary.isError ? "–" : s.v ?? 0}
+                {summary.data ? (s.v ?? 0) : summary.isError ? 0 : "–"}
               </p>
               <p className="mt-1 text-[11px] sm:text-xs leading-snug text-muted-foreground">{s.label}</p>
             </div>
