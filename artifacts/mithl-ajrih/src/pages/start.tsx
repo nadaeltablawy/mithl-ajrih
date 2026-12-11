@@ -1,6 +1,11 @@
 import { Link } from "wouter";
 import { Moon, Home as HomeIcon, UtensilsCrossed, ArrowRight } from "lucide-react";
-import { useGetSummary, getGetSummaryQueryKey } from "@workspace/api-client-react";
+import {
+  useGetSummary,
+  getGetSummaryQueryKey,
+  useListNeeds,
+  getListNeedsQueryKey,
+} from "@workspace/api-client-react";
 import { Star } from "@/components/crescent";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -27,6 +32,15 @@ export default function Start() {
       retryDelay: 800,
     },
   });
+  const needs = useListNeeds({
+    query: {
+      queryKey: getListNeedsQueryKey(),
+      refetchInterval: 30000,
+    },
+  });
+  const deliveredDemo = needs.data?.find((need) =>
+    need.demoMode && need.status === "delivered" && !!need.trackingToken
+  );
   return (
     <div>
       <section className="night-sky relative overflow-hidden text-[#FAF6EE]">
@@ -36,6 +50,9 @@ export default function Start() {
           <h1 className="rise max-w-xl text-[34px] sm:text-5xl font-semibold leading-[1.1] tracking-tight">Give an iftar. Earn the same reward.</h1>
           <p dir="rtl" lang="ar" className="rise font-amiri mt-6 text-2xl sm:text-3xl leading-loose text-[#FAF6EE]/90 text-left" style={{ animationDelay: "140ms" }}>
             «مَن فطَّر صائمًا كان له <span className="text-[#C9A227]">مثلُ أجرِه</span>»
+          </p>
+          <p className="rise mt-3 max-w-2xl text-xs leading-relaxed text-[#FAF6EE]/75 sm:text-sm" data-testid="text-start-explanation">
+            Fund cooked iftar meals for fasting people in Cairo. Local charities ask, nearby restaurants cook, and you see the photo when it's delivered.
           </p>
         </div>
       </section>
@@ -61,8 +78,57 @@ export default function Start() {
         Demo mode: times adjust so you can try the full journey anytime.
       </p>
 
+      <section className="mx-auto max-w-5xl px-5 pt-10 sm:pt-12" aria-labelledby="how-it-works-title">
+        <h2 id="how-it-works-title" className="text-xl font-semibold tracking-tight sm:text-2xl">How it works</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <article className="rounded-[22px] border border-[#2E7D74]/25 bg-card p-4 sm:p-5" data-testid="card-how-charity-asks">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#2E7D74]/10 text-[#2E7D74]">
+                <HomeIcon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="font-semibold text-[#2E7D74]">1 · A charity asks</h3>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Al-Noor needs 30 iftar meals tonight.</p>
+          </article>
+          <article className="rounded-[22px] border border-[#C9A227]/30 bg-card p-4 sm:p-5" data-testid="card-how-you-fund">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#C9A227]/15 text-[#8A6C0E]">
+                <Moon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="font-semibold text-[#8A6C0E]">2 · You fund meals</h3>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">3 taps, from 75 EGP a meal. No sign-in.</p>
+          </article>
+          <article className="rounded-[22px] border border-[#B5533C]/25 bg-card p-4 sm:p-5" data-testid="card-how-restaurant-delivers">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#B5533C]/10 text-[#B5533C]">
+                <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h3 className="font-semibold text-[#B5533C]">3 · A restaurant cooks &amp; delivers</h3>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Photo proof at the door.</p>
+          </article>
+        </div>
+        <p className="mt-4 text-center text-sm leading-relaxed text-muted-foreground" data-testid="text-shared-timeline">
+          Everyone sees the same timeline: funded → cooking → delivered → received.
+        </p>
+      </section>
+
+      {deliveredDemo && (
+        <div className="mx-auto max-w-5xl px-5 pt-5 text-center">
+          <Link
+            href={"/track/" + deliveredDemo.trackingToken}
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#C9A227]/45 bg-card px-5 py-2.5 text-sm font-semibold text-[#8A6C0E] transition-colors hover:bg-[#C9A227]/10"
+            data-testid="link-delivered-iftar"
+          >
+            See a delivered iftar →
+          </Link>
+        </div>
+      )}
+
       <section className="mx-auto max-w-5xl px-5 pt-14 sm:pt-16">
         <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">How do you want to help?</h2>
+        <p className="mt-1.5 text-sm text-muted-foreground" data-testid="text-start-giving-hint">Not sure? Start by giving — no account needed.</p>
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {cards.map((c, i) => (
             <Link key={c.id} href={c.href} data-testid={"card-role-" + c.id}
