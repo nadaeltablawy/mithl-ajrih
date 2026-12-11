@@ -86,7 +86,7 @@ async function runSeedToday(): Promise<void> {
     ];
     const restaurants = [
       ["Bait El Ful", "Shubra", "Rice, grilled chicken, salad, dates & water", 85, 500],
-      ["Koshary Al-Saha", "Imbaba", "Koshary, crispy onions, tomato & daqqa sauce, dates & water", 75, 400],
+      ["Al-Hara Grill", "Imbaba", "Quarter grilled chicken, rice, salad, dates & water", 90, 400],
       ["Sofret Teta", "Ain Shams", "Roast chicken, vermicelli rice, molokhia, dates & water", 95, 250],
     ];
 
@@ -100,12 +100,40 @@ async function runSeedToday(): Promise<void> {
       charityIds.push(result.rows[0].id);
     }
 
+    // Rename only the old fictional Imbaba seed restaurant, and only when no real account or need uses it.
+    await client.query(
+      `UPDATE restaurants AS r SET name = $1
+       WHERE r.name <> $1 AND r.neighborhood = $2 AND r.daily_capacity = $3 AND r.price_per_meal = $4
+         AND EXISTS (
+           SELECT 1 FROM meal_options mo
+           WHERE mo.restaurant_id = r.id AND mo.sort_order = 0 AND mo.price_per_meal = $4
+         )
+         AND EXISTS (
+           SELECT 1 FROM iftar_needs n
+           WHERE n.restaurant_id = r.id AND n.demo_mode = true
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM iftar_needs n
+           WHERE n.restaurant_id = r.id AND n.demo_mode = false
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM accounts a WHERE a.restaurant_id = r.id
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM restaurants target WHERE target.name = $1
+         )`,
+      ["Al-Hara Grill", "Imbaba", 400, 75],
+    );
+
     const restaurantIds: number[] = [];
     for (const r of restaurants) {
       const result = await client.query(
         `INSERT INTO restaurants (name, neighborhood, meal_description, price_per_meal, daily_capacity)
          VALUES ($1,$2,$3,$4,$5)
          ON CONFLICT (name) DO UPDATE SET
+           neighborhood = CASE WHEN EXCLUDED.name = 'Al-Hara Grill' THEN EXCLUDED.neighborhood ELSE restaurants.neighborhood END,
+           meal_description = CASE WHEN EXCLUDED.name = 'Al-Hara Grill' THEN EXCLUDED.meal_description ELSE restaurants.meal_description END,
+           price_per_meal = CASE WHEN EXCLUDED.name = 'Al-Hara Grill' THEN EXCLUDED.price_per_meal ELSE restaurants.price_per_meal END,
            daily_capacity = GREATEST(restaurants.daily_capacity, EXCLUDED.daily_capacity)
          RETURNING id`,
         r,
@@ -120,8 +148,8 @@ async function runSeedToday(): Promise<void> {
         { name: "Family iftar tray", description: "Roast chicken, kabsa rice, soup, salad, dates & juice (feeds 3)", price: 220, feeds: 3 },
       ],
       [
-        { name: "Classic koshary box", description: "Koshary, crispy onions, tomato & daqqa sauce, dates & water", price: 75, feeds: 1 },
-        { name: "Koshary & grilled kofta meal", description: "Koshary, grilled kofta, tahina, dates & tamarind juice", price: 115, feeds: 1 },
+        { name: "Grilled chicken iftar box", description: "Quarter grilled chicken, rice, salad, dates & water", price: 90, feeds: 1 },
+        { name: "Kofta iftar box", description: "Grilled kofta, rice, tahini salad, dates & juice", price: 110, feeds: 1 },
       ],
       [
         { name: "Home-style chicken meal", description: "Roast chicken, vermicelli rice, molokhia, dates & water", price: 95, feeds: 1 },
@@ -133,9 +161,40 @@ async function runSeedToday(): Promise<void> {
     for (let i = 0; i < restaurantIds.length; i++) {
       const rid = restaurantIds[i];
       const existingOpts = await client.query(
-        `SELECT id, name FROM meal_options WHERE restaurant_id = $1 AND active = true ORDER BY sort_order ASC, id ASC`,
+        `SELECT id, name FROM meal_options WHERE restaurant_id = $1 ${i === 1 ? "" : "AND active = true"} ORDER BY sort_order ASC, id ASC`,
         [rid],
       );
+      if (i === 1) {
+        const ids: number[] = [];
+        for (const [sortOrder, opt] of mealSeed[i].entries()) {
+          const existing = existingOpts.rows[sortOrder];
+          if (existing) {
+            const id = Number(existing.id);
+            await client.query(
+              `UPDATE meal_options
+               SET name = $1, description = $2, price_per_meal = $3, feeds = $4,
+                   sort_order = $5, active = true
+               WHERE id = $6 AND restaurant_id = $7`,
+              [opt.name, opt.description, opt.price, opt.feeds, sortOrder, id, rid],
+            );
+            ids.push(id);
+          } else {
+            const ins = await client.query(
+              `INSERT INTO meal_options (restaurant_id, name, description, price_per_meal, feeds, sort_order, active)
+               VALUES ($1, $2, $3, $4, $5, $6, true) RETURNING id`,
+              [rid, opt.name, opt.description, opt.price, opt.feeds, sortOrder],
+            );
+            ids.push(Number(ins.rows[0].id));
+          }
+        }
+        await client.query(
+          `UPDATE meal_options SET active = false
+           WHERE restaurant_id = $1 AND NOT (id = ANY($2::int[]))`,
+          [rid, ids],
+        );
+        mealOptionIds.push(ids);
+        continue;
+      }
       if (existingOpts.rowCount) {
         for (const option of existingOpts.rows) {
           const seededOption = mealSeed[i].find((m) => m.name === option.name);
@@ -315,6 +374,26 @@ async function runSeedToday(): Promise<void> {
           [optId, opt.name, opt.description, rid],
         );
       }
+    }
+
+    // Refresh existing demo need snapshots to match the revised Imbaba menu without changing
+    // their charities, places, meal progress, timestamps, or statuses.
+    for (const [sortOrder, meal] of mealSeed[1].entries()) {
+      const mealOptionId = mealOptionIds[1][sortOrder];
+      await client.query(
+        `UPDATE iftar_needs
+         SET meal_name = $1, meal_description = $2, price_per_meal = $3, feeds = $4
+         WHERE demo_mode = true AND restaurant_id = $5 AND meal_option_id = $6`,
+        [meal.name, meal.description, meal.price, meal.feeds, restaurantIds[1], mealOptionId],
+      );
+      await client.query(
+        `UPDATE donations d
+         SET amount = d.meals * $1
+         FROM iftar_needs n
+         WHERE n.id = d.need_id AND n.demo_mode = true
+           AND n.restaurant_id = $2 AND n.meal_option_id = $3`,
+        [meal.price, restaurantIds[1], mealOptionId],
+      );
     }
 
     await client.query(
