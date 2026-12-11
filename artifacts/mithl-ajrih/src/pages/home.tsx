@@ -3,6 +3,7 @@ import { Moon, RotateCw } from "lucide-react";
 import { useListNeeds, getListNeedsQueryKey } from "@workspace/api-client-react";
 import { Star } from "@/components/crescent";
 import { NeedCard } from "@/components/need-card";
+import { Reflection } from "@/components/reflection";
 import { useMaghrib } from "@/hooks/use-maghrib";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -27,6 +28,14 @@ export default function Home() {
         <div className="mx-auto max-w-5xl px-5 pt-10 pb-12 sm:pt-14 sm:pb-14">
           <p className="rise inline-flex rounded-full bg-[#C9A227] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#0F1B2D]">Give iftar</p>
           <h1 className="rise mt-4 max-w-xl text-3xl sm:text-4xl font-semibold leading-[1.1] tracking-tight" style={{ animationDelay: "120ms" }}>Today's iftar needs</h1>
+          <Reflection
+            className="rise mt-3 max-w-2xl"
+            tone="dark"
+            arabic="كان رسولُ اللهِ ﷺ أجودَ الناسِ، وكان أجودَ ما يكونُ في رمضانَ"
+            ornament="hadith"
+            english="The Prophet ﷺ was the most generous of people, and he was most generous in Ramadan."
+            source="رواه البخاري ومسلم"
+          />
           <div className="rise mt-6" style={{ animationDelay: "240ms" }}>
             <span className="inline-flex items-center gap-2.5 rounded-full border border-[#C9A227]/40 bg-white/5 px-4 py-2 text-sm" data-testid="text-maghrib-countdown">
               <Moon className="h-4 w-4 text-[#C9A227]" />

@@ -9,6 +9,7 @@ import {
 import { RoleGate, SpaceBanner, SpaceTag, Tabs, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, Skel } from "@/components/portal";
 import { StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
+import { Reflection } from "@/components/reflection";
 import { egp, errorMessage, errorStatus, mealPriceUnitLabel } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -37,6 +38,16 @@ function Dashboard() {
         <p className="mt-3 text-sm text-[#FAF6EE]/70">{account.neighborhood} · {needs.length} need{needs.length === 1 ? "" : "s"} today</p>
         {!account.verified && <p className="mt-2 max-w-lg text-sm text-[#FAF6EE]/70">You can post needs now. They appear to donors once your charity is verified.</p>}
       </SpaceBanner>
+      <div className="mx-auto max-w-3xl px-5">
+        <Reflection
+          className="mt-3"
+          compact
+          arabic="أطعِموا الجائعَ، وعودوا المريضَ، وفُكُّوا العانيَ"
+          ornament="hadith"
+          english="Feed the hungry, visit the sick, and free the captive."
+          source="رواه البخاري"
+        />
+      </div>
       <div className="mx-auto max-w-3xl px-5 py-8 space-y-6">
         <Tabs color="#2E7D74" value={tab} onChange={(v) => setTab(v as "needs" | "post")} tabs={[
           { id: "needs", label: <><ListChecks className="h-4 w-4" /> My needs</>, testId: "tab-my-needs" },

@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { BadgeCheck, Hourglass, RefreshCw, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
 import { signOut, demoSignIn, type AccountRole } from "@workspace/api-client-react";
 import { Crescent, Star } from "./crescent";
+import { Reflection } from "./reflection";
 import { useSession, useSessionSwap } from "@/lib/session";
 import { errorStatus, errorMessage } from "@/lib/app";
 
@@ -74,8 +75,8 @@ const goldLink = "inline-flex items-center justify-center gap-2 rounded-full bg-
 const ghostLink = "inline-flex items-center justify-center gap-2 rounded-full border border-[#FAF6EE]/30 px-6 py-3 text-sm font-semibold text-[#FAF6EE] hover:bg-white/10";
 
 const SPACE = {
-  charity: { color: "#2E7D74", tag: "Charity", eyebrow: "For charities", title: "Post today's iftar need", arabic: "وما تُنفقوا من خير", body: "Tell donors how many meals you need tonight, pick a neighborhood kitchen with room left, and watch every meal get funded, cooked and delivered before Maghrib.", create: "Create a charity account" },
-  restaurant: { color: "#B5533C", tag: "Restaurant", eyebrow: "For restaurants", title: "Cook iftar for your neighbors", arabic: "طعام الواحد يكفي الاثنين", body: "Set your iftar meals and daily capacity. Charities book you, donors fund the meals, and you cook only once an order is paid.", create: "Create a restaurant account" },
+  charity: { color: "#2E7D74", tag: "Charity", eyebrow: "For charities", title: "Post today's iftar need", arabic: "وَمَا تُنفِقُوا مِنْ خَيْرٍ فَإِنَّ اللَّهَ بِهِ عَلِيمٌ", source: "سورة البقرة، الآية ٢٧٣", ornament: "quran" as const, body: "Tell donors how many meals you need tonight, pick a neighborhood kitchen with room left, and watch every meal get funded, cooked and delivered before Maghrib.", create: "Create a charity account" },
+  restaurant: { color: "#B5533C", tag: "Restaurant", eyebrow: "For restaurants", title: "Cook iftar for your neighbors", arabic: "طعام الواحد يكفي الاثنين", source: "رواه مسلم", ornament: "none" as const, body: "Set your iftar meals and daily capacity. Charities book you, donors fund the meals, and you cook only once an order is paid.", create: "Create a restaurant account" },
 } as const;
 
 export function SpaceBanner({ role, children }: { role: AccountRole; children: ReactNode }) {
@@ -140,7 +141,13 @@ export function RoleGate({ role, children }: { role: AccountRole; children: Reac
         <Crescent className="mx-auto h-14 w-14 glowin" strokeless />
         <div className="mt-5"><SpaceTag role={role}>{c.tag}</SpaceTag></div>
         <h1 className="mt-4 text-2xl sm:text-3xl font-semibold tracking-tight" data-testid="text-panel-title">{c.title}</h1>
-        <p dir="rtl" lang="ar" className="font-amiri mt-2 text-xl text-[#C9A227]">{c.arabic}</p>
+        <Reflection
+          className="mt-3 border-t-0 pt-0"
+          tone="dark"
+          arabic={c.arabic}
+          source={c.source}
+          ornament={c.ornament}
+        />
         <p className="mt-4 text-[15px] leading-relaxed text-[#FAF6EE]/75">{c.body}</p>
         <div className="mt-8 flex flex-col gap-3">
           <button type="button" onClick={demo} disabled={busy} data-testid={"button-demo-" + role} className={goldLink}>

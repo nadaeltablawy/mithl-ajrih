@@ -2,6 +2,7 @@ import { Link, useParams } from "wouter";
 import { Check, MapPin, Clock, ChefHat } from "lucide-react";
 import { useTrackIftar, getTrackIftarQueryKey } from "@workspace/api-client-react";
 import { NightPanel, ErrorNote, Skel, VerifiedBadge } from "@/components/portal";
+import { Reflection } from "@/components/reflection";
 import { egp, errorStatus, mealUnitLabel, peopleLabel } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -77,6 +78,15 @@ export default function Track() {
             </li>
           ))}
         </ol>
+        {(n.status === "delivered" || !!n.receivedAt) && (
+          <Reflection
+            className="mt-7"
+            arabic="وَيُطْعِمُونَ الطَّعَامَ عَلَىٰ حُبِّهِ مِسْكِينًا وَيَتِيمًا وَأَسِيرًا"
+            ornament="quran"
+            english="And they give food, despite their love for it, to the poor, the orphan and the captive."
+            source="سورة الإنسان، الآية ٨"
+          />
+        )}
         <p className="mt-8 text-center text-xs text-muted-foreground">Updates every 20 seconds.</p>
         <div className="mt-6 text-center"><Link href="/give" data-testid="link-track-give" className="inline-flex rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D]">Give another iftar</Link></div>
       </section>

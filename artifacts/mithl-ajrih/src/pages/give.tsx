@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, ShieldCheck, Loader2, MapPin, Clock } from "lucide-react";
 import { useListNeeds, getListNeedsQueryKey, getGetSummaryQueryKey, useCreateDonation } from "@workspace/api-client-react";
 import { GoldButton, GhostButton } from "@/components/layout";
+import { Reflection } from "@/components/reflection";
 import { egp, errorMessage, errorStatus, mealUnitLabel, peopleLabel, saveReceipt } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -142,6 +143,14 @@ export default function Give() {
                 );
               })}
             </div>
+            <Reflection
+              className="mt-3"
+              compact
+              arabic="اتَّقُوا النارَ ولو بشِقِّ تمرةٍ"
+              ornament="hadith"
+              english="Protect yourselves from the Fire, even with half a date. (Every meal counts.)"
+              source="متفق عليه"
+            />
             <label className="mt-5 block text-sm font-medium" htmlFor="custom-meals">Or a custom number</label>
             <input id="custom-meals" type="number" inputMode="numeric" min={1} max={remaining} value={custom} placeholder="e.g. 12" data-testid="input-custom-meals"
               onChange={(e) => { const v = e.target.value; setCustom(v); if (v === "") { choose(1); return; } const n = Number(v); choose(n); if (n > remaining) setCustom(String(remaining)); }}

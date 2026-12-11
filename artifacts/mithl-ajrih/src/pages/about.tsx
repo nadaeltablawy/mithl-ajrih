@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { HandHeart, Soup, Building2, ArrowRight } from "lucide-react";
 import { Crescent } from "@/components/crescent";
+import { Reflection } from "@/components/reflection";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 const steps = [
@@ -18,6 +19,14 @@ export default function AboutPage() {
           <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">About</p>
           <h1 className="mt-4 text-3xl sm:text-4xl font-semibold tracking-tight leading-tight">Give an iftar. Earn the same reward.</h1>
           <p dir="rtl" lang="ar" className="font-amiri mt-5 text-2xl leading-loose">«مَن فطَّر صائمًا كان له <span className="text-[#C9A227]">مثلُ أجرِه</span>»</p>
+          <Reflection
+            className="mt-5 max-w-2xl"
+            tone="dark"
+            arabic="شَهْرُ رَمَضَانَ الَّذِي أُنزِلَ فِيهِ الْقُرْآنُ هُدًى لِّلنَّاسِ وَبَيِّنَاتٍ مِّنَ الْهُدَىٰ وَالْفُرْقَانِ"
+            ornament="quran"
+            english="The month of Ramadan, in which the Quran was revealed as guidance for people and clear proofs of guidance and criterion."
+            source="سورة البقرة، الآية ١٨٥"
+          />
         </div>
       </section>
       <section className="mx-auto max-w-3xl px-5 py-14 space-y-14">
