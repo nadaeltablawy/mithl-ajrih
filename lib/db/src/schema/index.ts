@@ -25,3 +25,4 @@ export * from "./donations";
 export * from "./accounts";
 export * from "./sessions";
 export * from "./delivery-uploads";
+export * from "./demo-seed-state";

@@ -121,7 +121,7 @@ function demoHoursLabel(minutes: number): string {
 function demoDeliveryLabel(minutesUntilDelivery: number, status: string): string {
   if (status === "delivered") return "Iftar · delivered";
   if (status === "cooking") return "Iftar · cooking now";
-  if (minutesUntilDelivery <= 0) return "Iftar · scheduled earlier";
+  if (minutesUntilDelivery <= 0) return "Iftar · funding closed";
   return `Iftar · ${demoHoursLabel(minutesUntilDelivery)}`;
 }
 
@@ -305,7 +305,17 @@ export async function fetchVerifiedNeedsForDate(date: string) {
      ORDER BY (n.status = 'open') DESC, n.id DESC`,
     [date, tomorrow, DONOR_VISIBLE_STATUSES],
   );
-  return result.rows.map(formatNeedRow);
+  const formatted = result.rows.map(formatNeedRow);
+  const fundable = formatted
+    .filter((need) => need.status === "open" && !need.fundingClosed && need.mealsFunded < need.mealsTarget)
+    .sort((a, b) => `${a.date}T${a.deliveryTimeHhmm}`.localeCompare(`${b.date}T${b.deliveryTimeHhmm}`));
+  const recentTimestamp = (need: (typeof formatted)[number]) =>
+    Date.parse(need.deliveredAt || need.cookingAt || need.fundedAt || need.acceptedAt || "") || 0;
+  const recentlyFunded = formatted
+    .filter((need) => ["fully funded", "ready to cook", "cooking", "delivered"].includes(need.status))
+    .sort((a, b) => recentTimestamp(b) - recentTimestamp(a) || b.id - a.id)
+    .slice(0, 4);
+  return [...fundable, ...recentlyFunded];
 }
 
 export async function fetchCharityNeeds(charityId: number, limit?: number) {
@@ -344,6 +354,8 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
   );
   if (!rRes.rowCount) return null;
   const row = rRes.rows[0];
+  const dailyCapacity = Number(row.dailyCapacity);
+  const booked = Math.min(Number(row.booked), dailyCapacity);
   const mRes = await pool.query(
     `SELECT id, name, description, price_per_meal AS "pricePerMeal", feeds,
         photo_object_path AS "photoObjectPath"
@@ -365,9 +377,9 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
     id: Number(row.id),
     name: String(row.name),
     neighborhood: String(row.neighborhood),
-    dailyCapacity: Number(row.dailyCapacity),
-    booked: Number(row.booked),
-    remainingCapacity: Math.max(0, Number(row.dailyCapacity) - Number(row.booked)),
+    dailyCapacity,
+    booked,
+    remainingCapacity: Math.max(0, dailyCapacity - booked),
     minPrice,
     meals,
   };

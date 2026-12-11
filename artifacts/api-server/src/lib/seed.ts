@@ -136,14 +136,67 @@ export async function seedToday(): Promise<void> {
     const demoDate = demoSchedule.date;
     const demoTime = demoSchedule.time;
 
+    const seedState = await client.query(
+      `SELECT reset_date::text AS "resetDate" FROM demo_seed_state WHERE id = 1 FOR UPDATE`,
+    );
+    const dailyReset = !seedState.rowCount || String(seedState.rows[0].resetDate) !== date;
+    if (dailyReset) {
+      const photoTemplate = await client.query(
+        `SELECT id FROM iftar_needs
+         WHERE demo_mode = true AND photo_object_path IS NOT NULL
+         ORDER BY (status = 'delivered') DESC, delivered_at DESC NULLS LAST, id DESC
+         LIMIT 1`,
+      );
+      const keepPhotoNeedId = photoTemplate.rowCount ? Number(photoTemplate.rows[0].id) : null;
+      const demoNeedIds = await client.query(
+        `SELECT id FROM iftar_needs WHERE demo_mode = true`,
+      );
+      const ids = demoNeedIds.rows.map((row: { id: number }) => Number(row.id));
+      if (ids.length) {
+        await client.query(`DELETE FROM donations WHERE need_id = ANY($1::int[])`, [ids]);
+      }
+      await client.query(
+        `DELETE FROM iftar_needs
+         WHERE demo_mode = true AND ($1::int IS NULL OR id <> $1)`,
+        [keepPhotoNeedId],
+      );
+      if (keepPhotoNeedId != null) {
+        await client.query(
+          `UPDATE iftar_needs SET
+             charity_id=$1, restaurant_id=$2, meal_option_id=$3, meal_name=$4, meal_description=$5,
+             date=$6, meals_target=10, meals_funded=10, meals_to_cook=10, feeds=$7, price_per_meal=$8,
+             delivery_place='Shubra community hall', delivery_time=$9, delivery_time_hhmm=$10,
+             note='Delivered with photo proof', status='delivered', demo_mode=true,
+             decline_reason=NULL, accepted_at=NOW()-INTERVAL '40 minutes',
+             funded_at=NOW()-INTERVAL '30 minutes', funding_closed_at=NOW()-INTERVAL '30 minutes',
+             cooking_at=NOW()-INTERVAL '20 minutes', delivered_at=NOW()-INTERVAL '10 minutes',
+             received_at=NOW()-INTERVAL '5 minutes'
+           WHERE id=$11`,
+          [
+            charityIds[0], restaurantIds[0], mealOptionIds[0][1],
+            mealSeed[0][1].name, mealSeed[0][1].description, demoDate, mealSeed[0][1].feeds,
+            mealSeed[0][1].price, formatDemoDeliveryTime(demoDate, demoTime), demoTime,
+            keepPhotoNeedId,
+          ],
+        );
+        await client.query(
+          `INSERT INTO donations (need_id, meals, amount, donor_name, anonymous, request_id)
+           VALUES ($1, 10, $2, NULL, true, $3)`,
+          [keepPhotoNeedId, 10 * mealSeed[0][1].price, `demo-daily-reset-${date}-delivered`],
+        );
+      }
+    }
+
     const existingNeeds = await client.query(
       `SELECT id FROM iftar_needs
-       WHERE date = ANY($1::date[]) OR (demo_mode = true AND date = $2)
+       WHERE demo_mode = true
+         AND status IN ('awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking')
+         AND date = ANY($1::date[])
        LIMIT 1`,
-      [[date, nextCairoDate(date)], demoDate],
+      [[date, nextCairoDate(date), demoDate]],
     );
     if (!existingNeeds.rowCount) {
-      // Seed a small, varied demo set while keeping every restaurant within capacity.
+      // Seed three fundable needs and two recently-funded examples within restaurant capacity.
       const needs = [
         {
           c: 0, r: 0, m: 1, target: 10, funded: 0, status: "awaiting restaurant",
@@ -151,22 +204,27 @@ export async function seedToday(): Promise<void> {
           note: "Demo request — accept this to begin the judges' journey",
         },
         {
-          c: 0, r: 0, m: 0, target: 100, funded: 100, status: "fully funded",
+          c: 4, r: 0, m: 0, target: 20, funded: 20, status: "fully funded",
           place: "Shubra youth center", hhmm: demoTime,
           note: "Ready for evening kitchen prep in Shubra",
         },
         {
-          c: 1, r: 1, m: 0, target: 100, funded: 40, status: "open",
+          c: 3, r: 1, m: 0, target: 20, funded: 12, status: "ready to cook",
+          place: "Sayeda Zeinab community hall", hhmm: demoTime,
+          note: "Ready to cook the meals already funded",
+        },
+        {
+          c: 1, r: 1, m: 0, target: 60, funded: 15, status: "open",
           place: "Imbaba community center", hhmm: demoTime,
           note: "Evening iftar table for Imbaba families",
         },
         {
-          c: 2, r: 2, m: 0, target: 120, funded: 45, status: "open",
+          c: 2, r: 2, m: 0, target: 40, funded: 10, status: "open",
           place: "Ain Shams neighborhood kitchen", hhmm: demoTime,
           note: "Daily warm meals for Ain Shams neighbors",
         },
         {
-          c: 3, r: 1, m: 1, target: 80, funded: 15, status: "open",
+          c: 3, r: 1, m: 1, target: 50, funded: 0, status: "open",
           place: "Sayeda Zeinab community courtyard", hhmm: demoTime,
           note: "Workers and passersby before Maghrib",
         },
@@ -176,15 +234,17 @@ export async function seedToday(): Promise<void> {
         const opt = mealSeed[n.r][n.m];
         const optId = mealOptionIds[n.r][n.m];
         const acceptedAt = n.status === "awaiting restaurant" ? null : new Date();
-        const fundedAt = n.status === "fully funded" ? new Date() : null;
-        const mealsToCook = n.status === "fully funded" ? n.target : null;
+        const fundedAt = n.funded > 0 ? new Date() : null;
+        const mealsToCook = n.status === "fully funded" ? n.target : n.status === "ready to cook" ? n.funded : null;
         const result = await client.query(
           `INSERT INTO iftar_needs (
              charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
              date, meals_target, meals_funded, meals_to_cook, feeds, price_per_meal,
-             delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode, accepted_at, funded_at
+             delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode,
+             accepted_at, funded_at, funding_closed_at
            )
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true,$17,$18) RETURNING id`,
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true,$17,$18,
+              CASE WHEN $16 IN ('fully funded', 'ready to cook') THEN NOW() ELSE NULL END) RETURNING id`,
           [
             charityIds[n.c], restaurantIds[n.r], optId, opt.name, opt.description,
              demoDate, n.target, n.funded, mealsToCook, opt.feeds, opt.price,
@@ -219,20 +279,12 @@ export async function seedToday(): Promise<void> {
                accepted_at = CASE WHEN status <> 'awaiting restaurant' AND accepted_at IS NULL THEN NOW() ELSE accepted_at END,
                funded_at = CASE WHEN meals_funded = meals_target AND funded_at IS NULL THEN NOW() ELSE funded_at END,
                meals_to_cook = CASE WHEN status IN ('fully funded', 'cooking', 'delivered') AND meals_to_cook IS NULL THEN meals_funded ELSE meals_to_cook END
-           WHERE restaurant_id = $4 AND meal_option_id IS NULL`,
+           WHERE restaurant_id = $4 AND demo_mode = true AND meal_option_id IS NULL`,
           [optId, opt.name, opt.description, rid],
         );
       }
     }
 
-    // Mark only the known fictional seed organizations as demo fixtures. Real sign-ups are never flagged.
-    await client.query(
-      `UPDATE iftar_needs n SET demo_mode = true
-       FROM charities c, restaurants r
-       WHERE n.charity_id = c.id AND n.restaurant_id = r.id
-         AND c.name = ANY($1::text[]) AND r.name = ANY($2::text[])`,
-      [charities.map((c) => c[0]), restaurants.map((r) => r[0])],
-    );
     await client.query(
       `UPDATE iftar_needs n SET feeds = COALESCE(mo.feeds, 1)
        FROM meal_options mo
@@ -530,6 +582,14 @@ export async function seedToday(): Promise<void> {
         `INSERT INTO accounts (role, organization_name, contact_person, email, password_hash, phone, neighborhood, restaurant_id)
          VALUES ('restaurant', $1, $2, $3, $4, $5, $6, $7) ON CONFLICT (email) DO NOTHING`,
         ["Bait El Ful", "Tarek Mansour", DEMO_RESTAURANT_EMAIL, passwordHash, "+20 100 555 0202", "Shubra", restaurantIds[0]],
+      );
+    }
+
+    if (dailyReset) {
+      await client.query(
+        `INSERT INTO demo_seed_state (id, reset_date) VALUES (1, $1)
+         ON CONFLICT (id) DO UPDATE SET reset_date = EXCLUDED.reset_date`,
+        [date],
       );
     }
 

@@ -105,7 +105,7 @@ export default function Give() {
         {need.mealDescription && <p className="mt-1 text-xs text-[#FAF6EE]/60">{need.mealDescription}</p>}
         <div className="mt-3 grid gap-1.5 text-xs text-[#FAF6EE]/70">
           <p className="flex gap-2"><MapPin className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryPlace}</p>
-          <p className="flex gap-2"><Clock className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryTime} · funding closes {need.demoMode ? need.fundingClosesAt : `at ${need.fundingClosesAt}`}</p>
+          <p className="flex gap-2"><Clock className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryTime} · {need.fundingClosed ? "Funding closed" : need.demoMode ? `Funding closes ${need.fundingClosesAt}` : `Funding closes at ${need.fundingClosesAt}`}</p>
         </div>
       </div>
 

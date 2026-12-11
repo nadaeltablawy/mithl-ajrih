@@ -32,7 +32,7 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
       <dl className="mt-5 grid gap-2.5 text-sm">
         <div className="flex gap-2.5"><ChefHat className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd><span className="font-medium" data-testid={"text-meal-" + need.id}>{need.mealName}</span><span className="text-muted-foreground"> · {egp(need.pricePerMeal)} · {need.restaurantName}</span></dd></div>
         <div className="flex gap-2.5"><MapPin className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryPlace}</dd></div>
-        <div className="flex gap-2.5"><Clock className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryTime}<span className="block text-xs text-muted-foreground" data-testid={"text-closes-" + need.id}>{need.demoMode ? `Funding closes ${need.fundingClosesAt}` : `Funding closes at ${need.fundingClosesAt}`}</span></dd></div>
+        <div className="flex gap-2.5"><Clock className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryTime}<span className="block text-xs text-muted-foreground" data-testid={"text-closes-" + need.id}>{need.fundingClosed ? "Funding closed" : need.demoMode ? `Funding closes ${need.fundingClosesAt}` : `Funding closes at ${need.fundingClosesAt}`}</span></dd></div>
       </dl>
       <div className="mt-6">
         <div className="h-2.5 overflow-hidden rounded-full bg-[#EFE6D2]" role="progressbar" aria-valuenow={fundedPeople} aria-valuemin={0} aria-valuemax={targetPeople}>

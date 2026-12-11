@@ -9,9 +9,15 @@ import { usePageMeta } from "@/hooks/use-page-meta";
 export default function Home() {
   usePageMeta("Give an iftar today", "Fund an iftar meal for fasting people in Cairo today. Pick a charity's need and a partner restaurant cooks and delivers before Maghrib.");
   const needs = useListNeeds({ query: { queryKey: getListNeedsQueryKey(), refetchInterval: 30000 } });
-  const demoMinutes = needs.data?.filter((need) => need.demoMode && need.status === "open" && need.demoMinutesUntilDelivery != null)
+  const demoMinutes = needs.data?.filter((need) => need.demoMode && need.status === "open" && !need.fundingClosed && need.demoMinutesUntilDelivery != null)
     .reduce<number | null>((nearest, need) => nearest == null ? need.demoMinutesUntilDelivery : Math.min(nearest, need.demoMinutesUntilDelivery!), null);
   const maghrib = useMaghrib(demoMinutes);
+  const fundableNeeds = needs.data?.filter((need) =>
+    need.status === "open" && !need.fundingClosed && need.mealsFunded < need.mealsTarget
+  ) ?? [];
+  const recentlyFundedNeeds = needs.data?.filter((need) =>
+    ["fully funded", "ready to cook", "cooking", "delivered"].includes(need.status)
+  ).slice(0, 4) ?? [];
 
   return (
     <div>
@@ -55,13 +61,21 @@ export default function Home() {
               <button onClick={() => needs.refetch()} data-testid="button-retry-needs" className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#C9A227]/60 px-5 py-2.5 text-sm font-semibold hover:bg-[#C9A227]/10"><RotateCw className="h-4 w-4" /> Try again</button>
             </div>
           )}
-          {needs.data && needs.data.length === 0 && (
+          {needs.data && fundableNeeds.length === 0 && recentlyFundedNeeds.length === 0 && (
             <div className="md:col-span-2 rounded-[26px] border border-dashed border-[#C9A227]/50 bg-card p-10 text-center">
               <p className="font-semibold">No iftar needs posted for today yet.</p>
               <p className="mt-1 text-sm text-muted-foreground">Check back soon, in sha Allah.</p>
             </div>
           )}
-          {needs.data?.map((n, i) => <NeedCard key={n.id} need={n} index={i} />)}
+          {fundableNeeds.map((n, i) => <NeedCard key={n.id} need={n} index={i} />)}
+          {recentlyFundedNeeds.length > 0 && (
+            <>
+              <div className="md:col-span-2 pt-4">
+                <h3 className="text-lg font-semibold tracking-tight">Recently funded</h3>
+              </div>
+              {recentlyFundedNeeds.map((n, i) => <NeedCard key={n.id} need={n} index={fundableNeeds.length + i} />)}
+            </>
+          )}
         </div>
       </section>
     </div>
