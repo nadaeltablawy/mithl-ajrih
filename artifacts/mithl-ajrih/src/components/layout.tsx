@@ -10,8 +10,8 @@ export function Logo({ size = "md" }: { size?: "md" | "lg" }) {
   return (
     <span className="inline-flex items-center gap-3">
       <Crescent className={lg ? "h-14 w-14" : "h-8 w-8 sm:h-9 sm:w-9"} />
-      <span className="flex flex-col leading-none">
-        <span dir="rtl" lang="ar" className={"font-ruqaa text-[#FAF6EE] " + (lg ? "text-5xl" : "text-[22px] sm:text-[28px]")}>مثل أجره</span>
+      <span className="flex flex-col">
+        <span dir="rtl" lang="ar" className={"font-logo-arabic py-0.5 font-semibold leading-[1.55] text-[#FAF6EE] " + (lg ? "text-5xl" : "text-[22px] sm:text-[28px]")}>مثل أجرِه</span>
         <span className={"mt-1 hidden sm:block uppercase tracking-[0.28em] text-[#C9A227] font-medium " + (lg ? "text-xs" : "text-[10px]")}>Mithl Ajrih</span>
       </span>
     </span>

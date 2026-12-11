@@ -48,8 +48,11 @@ export default function Start() {
         <Star className="twinkle absolute left-[8%] bottom-16 h-2 w-2 text-[#FAF6EE]/60 [animation-delay:1.4s]" />
         <div className="mx-auto max-w-5xl px-5 pt-14 pb-20 sm:pt-20 sm:pb-24">
           <h1 className="rise max-w-xl text-[34px] sm:text-5xl font-semibold leading-[1.1] tracking-tight">Give an iftar. Earn the same reward.</h1>
-          <p dir="rtl" lang="ar" className="rise font-amiri mt-6 text-2xl sm:text-3xl leading-loose text-[#FAF6EE]/90 text-left" style={{ animationDelay: "140ms" }}>
-            «مَن فطَّر صائمًا كان له <span className="text-[#C9A227]">مثلُ أجرِه</span>»
+          <p dir="rtl" lang="ar" className="rise font-amiri mt-6 text-xl sm:text-2xl leading-[2.05] text-right text-[#FAF6EE]/90" style={{ animationDelay: "140ms" }}>
+            قال رسول الله ﷺ: «مَن فطَّر صائمًا كان له <span className="text-[#C9A227]">مثلُ أجرِه</span>، غيرَ أنَّه لا يَنقُصُ مِن أجرِ الصائمِ شيئًا»
+          </p>
+          <p dir="rtl" lang="ar" className="font-amiri mt-1 text-sm leading-relaxed text-right text-[#FAF6EE]/60" data-testid="text-hadith-source">
+            رواه الترمذي وابن ماجه، وصححه ابن حبان
           </p>
           <p className="rise mt-3 max-w-2xl text-xs leading-relaxed text-[#FAF6EE]/75 sm:text-sm" data-testid="text-start-explanation">
             Fund cooked iftar meals for fasting people in Cairo. Local charities ask, nearby restaurants cook, and you see the photo when it's delivered.
