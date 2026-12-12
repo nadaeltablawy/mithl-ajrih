@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { signOut } from "@workspace/api-client-react";
 import { useSession, useSessionSwap } from "@/lib/session";
 import { useToast } from "@/hooks/use-toast";
+import { LogOut } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Crescent } from "./crescent";
 
@@ -27,7 +28,7 @@ export type Space = keyof typeof ROLE_COLORS;
 
 export function RoleTag({ space, children, testId }: { space: Space; children?: ReactNode; testId?: string }) {
   const c = ROLE_COLORS[space];
-  return <span data-testid={testId ?? "tag-role-" + space} className="inline-flex max-w-full items-center truncate rounded-full px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ background: c.bg, color: c.fg }}>{children ?? c.label}</span>;
+  return <span data-testid={testId ?? "tag-role-" + space} className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ background: c.bg, color: c.fg }}>{children ?? c.label}</span>;
 }
 
 function spaceOf(loc: string, search: string): Space | "start" | "auth" {
@@ -70,7 +71,10 @@ function SignOutButton() {
     catch { toast({ title: "Couldn't sign out", description: "Please try again.", variant: "destructive" }); }
     finally { setBusy(false); }
   };
-  return <button onClick={out} disabled={busy} data-testid="button-sign-out" title={s.account.organizationName} className={quiet + " disabled:opacity-50"}>{busy ? "Signing out" : "Sign out"}</button>;
+  return <button onClick={out} disabled={busy} data-testid="button-sign-out" aria-label={busy ? "Signing out" : "Sign out"} title={s.account.organizationName} className={quiet + " px-2 sm:px-3 disabled:opacity-50"}>
+    <LogOut aria-hidden="true" className="h-4 w-4 sm:hidden" />
+    <span className="hidden sm:inline">{busy ? "Signing out" : "Sign out"}</span>
+  </button>;
 }
 
 export function Layout({ children }: { children: ReactNode }) {

@@ -17,6 +17,7 @@ const DEDICATION_OPTIONS = [
   { value: "someone_special", label: "Someone special" },
 ] as const;
 type DedicationType = (typeof DEDICATION_OPTIONS)[number]["value"];
+type DedicationDraft = { name: string; message: string };
 
 export default function Give() {
   usePageMeta("Give iftar", "Choose how many iftar meals to fund, add your name or give anonymously, and confirm a demo payment.");
@@ -40,8 +41,12 @@ export default function Give() {
   const [name, setName] = useState("");
   const [anonymous, setAnonymous] = useState(false);
   const [dedicationType, setDedicationType] = useState<DedicationType>("myself");
-  const [dedicationName, setDedicationName] = useState("");
-  const [dedicationMessage, setDedicationMessage] = useState("");
+  const [dedicationDrafts, setDedicationDrafts] = useState<Record<DedicationType, DedicationDraft>>({
+    myself: { name: "", message: "" },
+    my_parents: { name: "", message: "" },
+    deceased_loved_one: { name: "", message: "" },
+    someone_special: { name: "", message: "" },
+  });
   const [error, setError] = useState("");
   const requestId = useRef<string>(crypto.randomUUID());
   const initializedCompleteNeed = useRef<number | null>(null);
@@ -50,6 +55,8 @@ export default function Give() {
   const customValid = custom === "" || (/^\d+$/.test(custom) && Number.isSafeInteger(customValue) && customValue! >= 1 && customValue! <= remaining);
   const selectedMeals = custom === "" ? meals : customValid ? customValue : null;
   const total = selectedMeals === null || !need ? null : selectedMeals * need.pricePerMeal;
+  const activeDedication = dedicationDrafts[dedicationType];
+  const recipientLabel = DEDICATION_OPTIONS.find((option) => option.value === dedicationType)?.label ?? "Myself";
 
   useEffect(() => {
     if (!completeMode || !need || initializedCompleteNeed.current === need.id) return;
@@ -83,14 +90,14 @@ export default function Give() {
     if (!need || selectedMeals === null) return;
     setError("");
     const trimmed = name.trim();
-    const cleanDedicationName = dedicationName.trim();
-    const cleanDedicationMessage = dedicationMessage.trim();
+    const cleanDedicationName = activeDedication.name.trim();
+    const cleanDedicationMessage = activeDedication.message.trim();
     create.mutate({ data: {
       needId: need.id,
       meals: selectedMeals,
       anonymous,
       requestId: requestId.current,
-      dedicationType,
+      ...(dedicationType !== "myself" ? { dedicationType } : {}),
       ...(!anonymous && trimmed ? { donorName: trimmed } : {}),
       ...(dedicationType !== "myself" && cleanDedicationName ? { dedicationName: cleanDedicationName } : {}),
       ...(dedicationType !== "myself" && cleanDedicationMessage ? { dedicationMessage: cleanDedicationMessage } : {}),
@@ -262,10 +269,10 @@ export default function Give() {
               <div className="mt-4 space-y-3 rounded-2xl border border-[#C9A227]/25 bg-[#FBF5E4]/60 p-4" data-testid="panel-private-dedication">
                 <p className="text-xs leading-relaxed text-muted-foreground">Private: this dedication won&apos;t appear on public tracking pages or to other donors.</p>
                 <label className="block text-sm font-medium" htmlFor="dedication-name">Their name (optional)</label>
-                <input id="dedication-name" type="text" maxLength={80} value={dedicationName} onChange={(e) => setDedicationName(e.target.value)} placeholder="Name" data-testid="input-dedication-name"
+                <input id="dedication-name" type="text" maxLength={80} value={activeDedication.name} onChange={(e) => setDedicationDrafts((drafts) => ({ ...drafts, [dedicationType]: { ...drafts[dedicationType], name: e.target.value } }))} placeholder="Name" data-testid="input-dedication-name"
                   className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm outline-none transition-shadow focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15" />
                 <label className="block text-sm font-medium" htmlFor="dedication-message">Short private dedication (optional)</label>
-                <textarea id="dedication-message" rows={3} maxLength={240} value={dedicationMessage} onChange={(e) => setDedicationMessage(e.target.value)} placeholder="A few words, just for you" data-testid="input-dedication-message"
+                <textarea id="dedication-message" rows={3} maxLength={240} value={activeDedication.message} onChange={(e) => setDedicationDrafts((drafts) => ({ ...drafts, [dedicationType]: { ...drafts[dedicationType], message: e.target.value } }))} placeholder="A few words, just for you" data-testid="input-dedication-message"
                   className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm outline-none transition-shadow focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15" />
               </div>
             )}
@@ -283,6 +290,14 @@ export default function Give() {
               <div className="flex justify-between py-3"><dt className="text-muted-foreground">Meals</dt><dd className="font-medium tabular-nums">{selectedMeals} × {egp(need.pricePerMeal)}</dd></div>
               <div className="flex justify-between py-3"><dt className="text-muted-foreground">Restaurant</dt><dd className="font-medium text-right">{need.mealName} · {need.restaurantName}</dd></div>
               <div className="flex justify-between py-3"><dt className="text-muted-foreground">From</dt><dd className="font-medium">{anonymous ? "Anonymous" : name.trim() || "Anonymous"}</dd></div>
+              {dedicationType !== "myself" && (
+                <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="row-payment-dedication">
+                  <p className="min-w-0 break-words text-sm font-medium" data-testid="text-payment-dedication">
+                    <span className="text-muted-foreground">On behalf of:</span> {recipientLabel}{activeDedication.name.trim() ? ` — ${activeDedication.name.trim()}` : ""}
+                  </p>
+                  <button type="button" onClick={() => go(1)} data-testid="button-edit-dedication" className="self-start text-sm font-semibold text-[#8A6C0E] underline-offset-4 hover:underline">Edit</button>
+                </div>
+              )}
               <div className="flex justify-between py-4"><dt className="font-semibold">Total</dt><dd className="text-2xl font-semibold tabular-nums" data-testid="text-pay-total">{total === null ? "—" : egp(total)}</dd></div>
             </dl>
             <GoldButton className="mt-4 w-full" onClick={confirm} disabled={create.isPending} data-testid="button-confirm-payment">

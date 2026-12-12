@@ -417,8 +417,8 @@
   display: inline-flex;
   align-items: center;
   gap: .55rem;
-  min-height: 29px;
-  padding: .2rem .78rem .25rem;
+  min-height: 34px;
+  padding: .06rem .78rem .08rem;
   border: 1px solid rgba(220, 180, 95, .42);
   border-radius: 999px;
   background: rgba(15, 27, 45, .56);
@@ -431,7 +431,7 @@
 }
 .start-page-ramadan-chip [lang="ar"] {
   font-size: 1.05rem;
-  line-height: .95;
+  line-height: 1.65;
   letter-spacing: 0;
 }
 .start-page-hero .hero-chip-separator {

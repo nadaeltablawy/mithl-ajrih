@@ -20,6 +20,9 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
   const closesText = need.demoMode
     ? need.fundingClosesAt.startsWith("in ") ? need.fundingClosesAt : `in ${need.fundingClosesAt}`
     : `at ${need.fundingClosesAt}`;
+  const fundingLine = fundedPeople === 0
+    ? `🌙 Be the first to sponsor tonight's iftar — ${targetPeople} people need iftar. Funding closes ${closesText}.`
+    : `🌙 Help complete tonight's iftar — ${fundedPeople} of ${targetPeople} people sponsored, ${left <= targetPeople * 0.25 || left <= 6 ? `only ${left} left` : `${left} of ${targetPeople} people still need iftar`}. Funding closes ${closesText}.`;
   return (
     <article data-testid={"card-need-" + need.id} style={{ animationDelay: index * 90 + "ms" }}
       className={"rise group rounded-[26px] border bg-card p-5 sm:p-6 transition-all duration-300 " + (need.isVisitorDemo ? "border-2 border-[#C9A227] shadow-[var(--shadow-md)]" : full ? "border-[#C9A227]/50 bg-[#FBF5E4]" : "border-[#C9A227]/25 shadow-[var(--shadow)] hover:-translate-y-1 hover:shadow-[var(--shadow-md)] hover:border-[#C9A227]/55")}>
@@ -46,7 +49,7 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
       </div>
       {canComplete && (
         <p className="mt-4 rounded-2xl border border-[#C9A227]/25 bg-[#FBF5E4] px-4 py-3 text-sm leading-relaxed text-[#6E5714]" data-testid={"text-complete-need-" + need.id}>
-          🌙 Help complete tonight&apos;s iftar — {fundedPeople} of {targetPeople} people sponsored, only {left} left. Funding closes {closesText}.
+          {fundingLine}
         </p>
       )}
       <dl className="mt-5 grid gap-2.5 text-sm">

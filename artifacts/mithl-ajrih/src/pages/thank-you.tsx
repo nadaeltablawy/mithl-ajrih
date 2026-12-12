@@ -30,6 +30,10 @@ export default function ThankYou() {
   const peopleCount = receipt.meals * feeds;
   const people = peopleLabel(peopleCount);
   const mealName = receipt.mealName || "iftar meal";
+  const dedicationRecipient = receipt.dedicationName?.trim()
+    || (receipt.dedicationType === "my_parents" ? "your parents"
+      : receipt.dedicationType === "someone_special" ? "someone special"
+        : "your loved one");
 
   const continueAsRestaurant = async () => {
     if (switching) return;
@@ -74,7 +78,7 @@ export default function ThankYou() {
         {receipt.dedicationType && receipt.dedicationType !== "myself" && (
           <div className="mb-6 rounded-[26px] border border-[#C9A227]/35 bg-[#FBF5E4] p-5 text-center shadow-[var(--shadow)]" data-testid="panel-dedication-thanks">
             <p className="font-amiri text-2xl leading-relaxed text-[#6E5714]" dir="rtl" lang="ar">اللهم تقبّلها منّا ومنهم 🤍</p>
-            <p className="mt-2 text-sm leading-relaxed">May Allah accept this iftar on behalf of {receipt.dedicationName?.trim() || "your loved one"}.</p>
+            <p className="mt-2 text-sm leading-relaxed">May Allah accept this iftar on behalf of {dedicationRecipient}.</p>
             {receipt.dedicationType === "deceased_loved_one" && (
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground" data-testid="text-continuing-charity">صدقة جارية — may it be a continuing charity for them.</p>
             )}
