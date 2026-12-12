@@ -328,21 +328,20 @@
   z-index: 0;
   bottom: 0;
   left: 0;
+  right: 0;
   width: 100%;
-  height: clamp(112px, 19vw, 190px);
-  opacity: .78;
+  height: 220px;
+  overflow: hidden;
+  pointer-events: none;
 }
-.start-page-hero .skyline-horizon { fill: url(#cairo-horizon); }
-.start-page-hero .skyline-buildings,
-.start-page-hero .skyline-mosque {
-  fill: #091321;
-  stroke: #C9A227;
-  stroke-width: 1;
-  stroke-opacity: .23;
-}
-.start-page-hero .skyline-windows {
-  fill: #D6AE5B;
-  opacity: .58;
+.start-page-hero .hero-cairo-skyline img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
 }
 .start-page-hero .hero-star-pattern {
   position: absolute;
@@ -481,17 +480,6 @@
   .start-page-hero .hero-garland {
     height: 76px;
   }
-  .start-page-hero .hero-cairo-skyline {
-    height: 180px;
-    opacity: .94;
-  }
-  .start-page-hero .skyline-buildings,
-  .start-page-hero .skyline-mosque {
-    stroke-opacity: .34;
-  }
-  .start-page-hero .skyline-windows {
-    opacity: .72;
-  }
   .start-page-hero .hero-lantern {
     width: 38px;
     height: 58px;
@@ -522,6 +510,16 @@
   }
   .start-page-hero .hero-bottom-mashrabiya {
     height: 27px;
+  }
+}
+@media (max-width: 640px) {
+  .start-page-hero .hero-cairo-skyline {
+    height: 170px;
+  }
+  .start-page-hero .hero-cairo-skyline img {
+    left: -139.1px;
+    width: 1112.7px;
+    height: 170px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

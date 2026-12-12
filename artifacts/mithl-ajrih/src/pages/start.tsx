@@ -62,31 +62,9 @@ export default function Start() {
               <circle cx="970" cy="16" r="1.7" /><circle cx="1080" cy="21" r="2" /><circle cx="1160" cy="31" r="1.7" />
             </g>
           </svg>
-          <svg className="hero-cairo-skyline" viewBox="0 0 1200 190" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="cairo-horizon" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#D39A54" stopOpacity=".02" />
-                <stop offset="1" stopColor="#D39A54" stopOpacity=".24" />
-              </linearGradient>
-            </defs>
-            <path className="skyline-horizon" d="M0 140 Q170 126 330 143 T650 135 T930 142 T1200 132V190H0Z" />
-            <g className="skyline-buildings">
-              <path d="M0 150h58v-24h18v24h22v-35h20v35h34v-19h24v19h30v40H0z" />
-              <path d="M177 145h24v-25h9v-12h5v12h9v25h18v-38h9v-19h5v19h9v38h30v45H177z" />
-              <path d="M321 151h35v-27h17v27h24v-32h10v-17h6v17h10v32h40v39H321z" />
-              <path d="M470 151h30v-26h18v26h25v-40h10v-21h6v21h10v40h35v39H470z" />
-              <path d="M624 151h30v-29h10v-15h5v15h10v29h32v-34h10v-20h6v20h10v34h36v39H624z" />
-              <path d="M798 151h42v-25h16v25h25v-38h11v-22h6v22h11v38h31v39H798z" />
-              <path d="M960 151h30v-31h10v-17h6v17h10v31h30v-25h19v25h23v-37h10v-19h6v19h10v37h76v39H960z" />
-            </g>
-            <g className="skyline-windows">
-              <path d="M18 162h5v8h-5zm18 0h5v8h-5zm28 0h5v8h-5zm74-8h5v7h-5zm18 0h5v7h-5zm42 8h5v8h-5zm80-7h5v7h-5zm36 0h5v7h-5zm74 9h5v8h-5zm48 0h5v8h-5zm68-2h5v8h-5zm40 0h5v8h-5zm76 0h5v8h-5zm42 0h5v8h-5zm72 0h5v8h-5zm41 0h5v8h-5zm76 0h5v8h-5zm36 0h5v8h-5zm70 0h5v8h-5zm44 0h5v8h-5z" />
-            </g>
-            <g className="skyline-mosque">
-              <path d="M506 151v-24h7v-20h5v20h7v24h9v-18h6v-15h3v-20h3v20h4v15h6v18h5v-10q18-31 36 0v10h8v-18h6v-15h3v-20h3v20h4v15h6v18h10v-24h7v-20h5v20h7v24h12v39H494v-39z" />
-              <path d="M551 132q18-29 36 0v4h-36zm45 0q18-29 36 0v4h-36z" />
-            </g>
-          </svg>
+          <div className="hero-cairo-skyline" aria-hidden="true">
+            <img src={`${import.meta.env.BASE_URL}cairo-hero-skyline.svg`} alt="" />
+          </div>
           <svg className="hero-lantern hero-lantern-one" viewBox="0 0 72 112">
             <path className="lantern-line" d="M36 0v24" />
             <path className="lantern-outline" d="M31 24h10l-2 8h-6l-2-8Zm-6 8h22l-4 8 5 8v30l-5 8H26l-5-8V48l5-8-1-8Zm5 54h12l-6 10-6-10Zm-9-38h30M20 70h32M27 40l-3 38m21-38 3 38" />
