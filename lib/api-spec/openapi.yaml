@@ -568,7 +568,7 @@ components:
       type: object
       required: [purpose, name, size, contentType]
       properties:
-        purpose: { type: string, enum: [delivery, meal] }
+        purpose: { type: string, enum: [delivery, sample_delivery, meal] }
         needId: { type: integer, minimum: 1 }
         name: { type: string, minLength: 1, maxLength: 200 }
         size: { type: integer, minimum: 1, maximum: 5242880 }

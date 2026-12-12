@@ -353,6 +353,7 @@ export type UploadInputPurpose = typeof UploadInputPurpose[keyof typeof UploadIn
 
 export const UploadInputPurpose = {
   delivery: 'delivery',
+  sample_delivery: 'sample_delivery',
   meal: 'meal',
 } as const;
 

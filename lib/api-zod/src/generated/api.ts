@@ -812,7 +812,7 @@ export const requestUploadUrlBodySizeMax = 5242880;
 
 
 export const RequestUploadUrlBody = zod.object({
-  "purpose": zod.enum(['delivery', 'meal']),
+  "purpose": zod.enum(['delivery', 'sample_delivery', 'meal']),
   "needId": zod.int().min(requestUploadUrlBodyNeedIdMin).optional(),
   "name": zod.string().min(requestUploadUrlBodyNameMin).max(requestUploadUrlBodyNameMax),
   "size": zod.int().min(requestUploadUrlBodySizeMin).max(requestUploadUrlBodySizeMax),

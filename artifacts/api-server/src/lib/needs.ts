@@ -1,4 +1,5 @@
 import { pool } from "@workspace/db";
+import { isDemoNeed } from "@workspace/api-zod/demo";
 
 export const ACTIVE_CAPACITY_STATUSES = [
   "awaiting restaurant",
@@ -236,8 +237,8 @@ export function formatNeedRow(row: Record<string, unknown>, visitorId?: string |
     | "cancelled"
     | "not funded";
   const cutoff = cutoffMinutes(deliveryTimeHhmm);
-  const demoMode = Boolean(row.demoMode);
   const demoVisitorId = typeof row.demoVisitorId === "string" ? row.demoVisitorId : null;
+  const demoMode = isDemoNeed({ demoMode: Boolean(row.demoMode), demoVisitorId });
   const isVisitorDemo = Boolean(visitorId && demoVisitorId && demoVisitorId === visitorId);
   const date = String(row.date);
   const minutesUntilDelivery = demoMode ? demoMinutesUntilDelivery(date, deliveryTimeHhmm) : null;

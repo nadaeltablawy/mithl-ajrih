@@ -17,6 +17,7 @@ import {
   MarkDeliveredBody,
   MarkDeliveredResponse,
 } from "@workspace/api-zod";
+import { isDemoNeed } from "@workspace/api-zod/demo";
 import { getVisitorId, requireRole, toPublicAccount } from "../lib/auth";
 import {
   ACTIVE_CAPACITY_STATUSES,
@@ -429,6 +430,7 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
   }
 
   const objectPath = body.data.objectPath;
+  const uploadPurpose = body.data.samplePhoto ? "sample_delivery" : "delivery";
   if (!objectPath.startsWith("/objects/uploads/")) {
     res.status(400).json({ error: "Invalid delivery photo path." });
     return;
@@ -436,8 +438,8 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
 
   const ticket = await pool.query(
     `SELECT object_path, content_type FROM delivery_uploads
-     WHERE object_path = $1 AND need_id = $2 AND account_id = $3 AND purpose = 'delivery'`,
-    [objectPath, params.data.id, account.id],
+     WHERE object_path = $1 AND need_id = $2 AND account_id = $3 AND purpose = $4`,
+    [objectPath, params.data.id, account.id, uploadPurpose],
   );
   if (!ticket.rowCount) {
     res.status(400).json({ error: "Please upload a fresh delivery photo for this order." });
@@ -469,7 +471,9 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
   try {
     await client.query("BEGIN");
     const orderRes = await client.query(
-      `SELECT id, restaurant_id, status FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      `SELECT id, restaurant_id, status, demo_mode AS "demoMode",
+         demo_visitor_id AS "demoVisitorId"
+       FROM iftar_needs WHERE id = $1 FOR UPDATE`,
       [params.data.id],
     );
     if (!orderRes.rowCount) {
@@ -488,7 +492,7 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
       res.status(409).json({ error: "Start cooking this order before marking it delivered." });
       return;
     }
-    if (body.data.samplePhoto && !order.demo_mode) {
+    if (body.data.samplePhoto && !isDemoNeed(order)) {
       await client.query("ROLLBACK");
       res.status(400).json({ error: "Sample photos are only available for demo orders." });
       return;

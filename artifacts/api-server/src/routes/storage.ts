@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { Readable } from "node:stream";
 import { pool } from "@workspace/db";
 import { RequestUploadUrlBody, RequestUploadUrlResponse } from "@workspace/api-zod";
+import { isDemoNeed } from "@workspace/api-zod/demo";
 import { requireRole } from "../lib/auth";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 import { ObjectPermission } from "../lib/objectAcl";
@@ -20,13 +21,16 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
   }
   const { purpose, needId, contentType } = parsed.data;
 
-  if (purpose === "delivery") {
+  const isDeliveryUpload = purpose === "delivery" || purpose === "sample_delivery";
+  if (isDeliveryUpload) {
     if (!needId) {
       res.status(400).json({ error: "Order ID is required for a delivery photo." });
       return;
     }
     const orderRes = await pool.query(
-      `SELECT id, restaurant_id, status FROM iftar_needs WHERE id = $1`,
+      `SELECT id, restaurant_id, status, demo_mode AS "demoMode",
+         demo_visitor_id AS "demoVisitorId"
+       FROM iftar_needs WHERE id = $1`,
       [needId],
     );
     if (!orderRes.rowCount) {
@@ -42,6 +46,10 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
       res.status(409).json({ error: "Start cooking this order before uploading a delivery photo." });
       return;
     }
+    if (purpose === "sample_delivery" && !isDemoNeed(order)) {
+      res.status(400).json({ error: "Sample photos are only available for demo orders." });
+      return;
+    }
   }
 
   const uploadURL = await objectStorageService.getObjectEntityUploadURL();
@@ -50,7 +58,7 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
   await pool.query(
     `INSERT INTO delivery_uploads (object_path, purpose, need_id, account_id, content_type)
      VALUES ($1, $2, $3, $4, $5)`,
-    [objectPath, purpose, purpose === "delivery" ? needId ?? null : null, account.id, contentType],
+    [objectPath, purpose, isDeliveryUpload ? needId ?? null : null, account.id, contentType],
   );
 
   res.json(RequestUploadUrlResponse.parse({ uploadURL, objectPath }));

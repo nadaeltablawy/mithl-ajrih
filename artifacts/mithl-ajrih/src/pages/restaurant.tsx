@@ -7,6 +7,7 @@ import {
   updateKitchen, acceptOrder, declineOrder, closeFundingEarly, startCooking, markDelivered, requestUploadUrl, signOut, demoSignIn,
   type IftarNeed, type Kitchen, type UploadInputContentType,
 } from "@workspace/api-client-react";
+import { isDemoNeed } from "@workspace/api-zod/demo";
 import { RoleGate, SpaceBanner, SpaceTag, Tabs, Field, TextInput, ErrorNote, DashboardSkeleton } from "@/components/portal";
 import { DeliverySummary, StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
@@ -284,6 +285,7 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
   const [file, setFile] = useState<File | null>(null);
   const [isSamplePhoto, setIsSamplePhoto] = useState(false);
   const [sampleLoading, setSampleLoading] = useState(false);
+  const isDemoOrder = isDemoNeed(order);
   const cookN = order.mealsToCook ?? order.mealsFunded;
   const cookPeople = cookN * order.feeds;
 
@@ -301,7 +303,7 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
     setIsSamplePhoto(sample);
   };
   const useSamplePhoto = async () => {
-    if (busy || sampleLoading || !order.demoMode) return;
+    if (busy || sampleLoading || !isDemoOrder) return;
     setErr("");
     setSampleLoading(true);
     try {
@@ -320,7 +322,7 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
     if (busy || !file) return; setErr("");
     try {
       setBusy("Preparing upload");
-      const t = await requestUploadUrl({ purpose: "delivery", needId: order.id, name: file.name.slice(0, 200) || "delivery", size: file.size, contentType: file.type as UploadInputContentType });
+      const t = await requestUploadUrl({ purpose: isSamplePhoto ? "sample_delivery" : "delivery", needId: order.id, name: file.name.slice(0, 200) || "delivery", size: file.size, contentType: file.type as UploadInputContentType });
       setBusy("Uploading photo");
       const r = await fetch(t.uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
       if (!r.ok) throw new Error("upload");
@@ -370,9 +372,9 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
             <p className="text-sm font-medium">Proof of delivery photo</p>
             <p className="text-xs text-muted-foreground">This photo is public on the donor's tracking page. Photograph the meals, not people. No faces, names or addresses.</p>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} data-testid={"input-photo-" + order.id} />
-            <div className={order.demoMode ? "grid gap-2 sm:grid-cols-2" : ""}>
+            <div className={isDemoOrder ? "grid gap-2 sm:grid-cols-2" : ""}>
               <GhostButton type="button" onClick={() => fileRef.current?.click()} disabled={!!busy || sampleLoading} className="w-full" data-testid={"button-choose-photo-" + order.id}><Camera className="h-4 w-4" /> {file ? "Change photo" : "Choose photo"}</GhostButton>
-              {order.demoMode && <GhostButton type="button" onClick={useSamplePhoto} disabled={!!busy || sampleLoading} className="w-full" data-testid={"button-use-sample-photo-" + order.id}>
+              {isDemoOrder && <GhostButton type="button" onClick={useSamplePhoto} disabled={!!busy || sampleLoading} className="w-full" data-testid={"button-use-sample-photo-" + order.id}>
                 {sampleLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Use sample meal photo
               </GhostButton>}
             </div>
