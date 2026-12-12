@@ -927,6 +927,11 @@ export const createDonationBodyDonorNameMax = 80;
 export const createDonationBodyRequestIdMin = 10;
 export const createDonationBodyRequestIdMax = 80;
 
+export const createDonationBodyDedicationTypeDefault = `myself`;
+export const createDonationBodyDedicationNameMax = 80;
+
+export const createDonationBodyDedicationMessageMax = 240;
+
 
 
 export const CreateDonationBody = zod.object({
@@ -934,7 +939,10 @@ export const CreateDonationBody = zod.object({
   "meals": zod.int().min(createDonationBodyMealsMin).max(createDonationBodyMealsMax),
   "donorName": zod.string().max(createDonationBodyDonorNameMax).optional(),
   "anonymous": zod.boolean(),
-  "requestId": zod.string().min(createDonationBodyRequestIdMin).max(createDonationBodyRequestIdMax)
+  "requestId": zod.string().min(createDonationBodyRequestIdMin).max(createDonationBodyRequestIdMax),
+  "dedicationType": zod.enum(['myself', 'my_parents', 'deceased_loved_one', 'someone_special']).default(createDonationBodyDedicationTypeDefault),
+  "dedicationName": zod.string().max(createDonationBodyDedicationNameMax).optional(),
+  "dedicationMessage": zod.string().max(createDonationBodyDedicationMessageMax).optional()
 })
 
 export const createDonationResponseFeedsMin = 1;
@@ -954,7 +962,11 @@ export const CreateDonationResponse = zod.object({
   "restaurantName": zod.string(),
   "mealName": zod.string(),
   "feeds": zod.int().min(createDonationResponseFeedsMin),
-  "trackingToken": zod.string()
+  "trackingToken": zod.string(),
+  "dedicationType": zod.enum(['myself', 'my_parents', 'deceased_loved_one', 'someone_special']),
+  "dedicationName": zod.string().nullable(),
+  "completedIftar": zod.boolean(),
+  "completedPeople": zod.int().nullable()
 })
 
 

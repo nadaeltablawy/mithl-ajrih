@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "wouter";
+import { Link, useLocation, useParams, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, ShieldCheck, Loader2, MapPin, Clock } from "lucide-react";
 import { useListNeeds, getListNeedsQueryKey, getGetSummaryQueryKey, useCreateDonation } from "@workspace/api-client-react";
@@ -10,12 +10,21 @@ import { usePageMeta } from "@/hooks/use-page-meta";
 
 const QUICK = [1, 5, 10, 25];
 const STEPS = ["Meals", "Name", "Pay"];
+const DEDICATION_OPTIONS = [
+  { value: "myself", label: "Myself" },
+  { value: "my_parents", label: "My parents" },
+  { value: "deceased_loved_one", label: "A loved one who has passed away" },
+  { value: "someone_special", label: "Someone special" },
+] as const;
+type DedicationType = (typeof DEDICATION_OPTIONS)[number]["value"];
 
 export default function Give() {
   usePageMeta("Give iftar", "Choose how many iftar meals to fund, add your name or give anonymously, and confirm a demo payment.");
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const [, navigate] = useLocation();
+  const search = useSearch();
+  const completeMode = new URLSearchParams(search).get("complete") === "1";
   const qc = useQueryClient();
   const needs = useListNeeds({ query: { queryKey: getListNeedsQueryKey(), refetchInterval: 30000 } });
   const need = needs.data?.find((n) => n.id === id);
@@ -30,13 +39,28 @@ export default function Give() {
   const [capMsg, setCapMsg] = useState("");
   const [name, setName] = useState("");
   const [anonymous, setAnonymous] = useState(false);
+  const [dedicationType, setDedicationType] = useState<DedicationType>("myself");
+  const [dedicationName, setDedicationName] = useState("");
+  const [dedicationMessage, setDedicationMessage] = useState("");
   const [error, setError] = useState("");
   const requestId = useRef<string>(crypto.randomUUID());
+  const initializedCompleteNeed = useRef<number | null>(null);
   const create = useCreateDonation();
   const customValue = custom === "" ? null : Number(custom);
   const customValid = custom === "" || (/^\d+$/.test(custom) && Number.isSafeInteger(customValue) && customValue! >= 1 && customValue! <= remaining);
   const selectedMeals = custom === "" ? meals : customValid ? customValue : null;
   const total = selectedMeals === null || !need ? null : selectedMeals * need.pricePerMeal;
+
+  useEffect(() => {
+    if (!completeMode || !need || initializedCompleteNeed.current === need.id) return;
+    initializedCompleteNeed.current = need.id;
+    if (need.status === "open" && !need.fundingClosed && remaining > 0) {
+      setMeals(remaining);
+      setCustom("");
+      setCapMsg("");
+      setStep(1);
+    }
+  }, [completeMode, need?.id, need?.status, need?.fundingClosed, remaining]);
 
   const choose = (n: number) => {
     if (!Number.isSafeInteger(n) || n < 1 || n > remaining) return;
@@ -59,7 +83,18 @@ export default function Give() {
     if (!need || selectedMeals === null) return;
     setError("");
     const trimmed = name.trim();
-    create.mutate({ data: { needId: need.id, meals: selectedMeals, anonymous, requestId: requestId.current, ...(!anonymous && trimmed ? { donorName: trimmed } : {}) } }, {
+    const cleanDedicationName = dedicationName.trim();
+    const cleanDedicationMessage = dedicationMessage.trim();
+    create.mutate({ data: {
+      needId: need.id,
+      meals: selectedMeals,
+      anonymous,
+      requestId: requestId.current,
+      dedicationType,
+      ...(!anonymous && trimmed ? { donorName: trimmed } : {}),
+      ...(dedicationType !== "myself" && cleanDedicationName ? { dedicationName: cleanDedicationName } : {}),
+      ...(dedicationType !== "myself" && cleanDedicationMessage ? { dedicationMessage: cleanDedicationMessage } : {}),
+    } }, {
       onSuccess: (receipt) => {
         saveReceipt(receipt);
         qc.invalidateQueries({ queryKey: getListNeedsQueryKey() });
@@ -192,6 +227,11 @@ export default function Give() {
           <div>
             <h1 className="text-xl font-semibold">Your name</h1>
             <p className="mt-1 text-sm text-muted-foreground">Optional. Shown to the charity with your gift.</p>
+            {selectedMeals !== null && total !== null && (
+              <p className="mt-4 rounded-xl bg-[#FBF5E4] px-4 py-3 text-sm font-medium text-[#6E5714]" data-testid="text-selected-gift">
+                {selectedMeals} {mealUnitLabel(need.mealName, selectedMeals)} · {peopleLabel(selectedMeals * need.feeds)} · {egp(total)}
+              </p>
+            )}
             <input type="text" maxLength={80} value={name} disabled={anonymous} onChange={(e) => setName(e.target.value)} placeholder="Your name" data-testid="input-donor-name"
               className="mt-5 w-full rounded-2xl border border-input bg-background px-4 py-3 text-base outline-none transition-all focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15 disabled:opacity-45" />
             <button type="button" role="switch" aria-checked={anonymous} onClick={() => setAnonymous((a) => !a)} data-testid="toggle-anonymous"
@@ -201,6 +241,34 @@ export default function Give() {
                 <span className={"absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-[#FAF6EE] shadow transition-transform duration-300 " + (anonymous ? "translate-x-5" : "")} />
               </span>
             </button>
+            <fieldset className="mt-6">
+              <legend className="text-sm font-medium">Give on behalf of</legend>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {DEDICATION_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={dedicationType === option.value}
+                    onClick={() => setDedicationType(option.value)}
+                    data-testid={"button-dedication-" + option.value}
+                    className={"min-h-11 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors " + (dedicationType === option.value ? "border-[#C9A227] bg-[#FBF5E4] font-semibold text-[#6E5714]" : "border-[#C9A227]/25 hover:border-[#C9A227]/60")}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            {dedicationType !== "myself" && (
+              <div className="mt-4 space-y-3 rounded-2xl border border-[#C9A227]/25 bg-[#FBF5E4]/60 p-4" data-testid="panel-private-dedication">
+                <p className="text-xs leading-relaxed text-muted-foreground">Private: this dedication won&apos;t appear on public tracking pages or to other donors.</p>
+                <label className="block text-sm font-medium" htmlFor="dedication-name">Their name (optional)</label>
+                <input id="dedication-name" type="text" maxLength={80} value={dedicationName} onChange={(e) => setDedicationName(e.target.value)} placeholder="Name" data-testid="input-dedication-name"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm outline-none transition-shadow focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15" />
+                <label className="block text-sm font-medium" htmlFor="dedication-message">Short private dedication (optional)</label>
+                <textarea id="dedication-message" rows={3} maxLength={240} value={dedicationMessage} onChange={(e) => setDedicationMessage(e.target.value)} placeholder="A few words, just for you" data-testid="input-dedication-message"
+                  className="w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm outline-none transition-shadow focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15" />
+              </div>
+            )}
             <GoldButton className="mt-7 w-full" onClick={() => go(2)} data-testid="button-next-pay">Continue to payment</GoldButton>
           </div>
         )}

@@ -85,6 +85,9 @@ router.post("/donations", async (req, res): Promise<void> => {
     return;
   }
   const input = parsed.data;
+  const dedicationType = input.dedicationType ?? "myself";
+  const dedicationName = dedicationType === "myself" ? null : input.dedicationName?.trim() || null;
+  const dedicationMessage = dedicationType === "myself" ? null : input.dedicationMessage?.trim() || null;
   const date = cairoDate();
   const client = await pool.connect();
   try {
@@ -92,13 +95,18 @@ router.post("/donations", async (req, res): Promise<void> => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [input.requestId]);
     const existing = await client.query(`
       SELECT d.id, d.need_id AS "needId", d.meals, d.amount, d.anonymous, d.created_at AS "createdAt",
+        d.dedication_type AS "dedicationType", d.dedication_name AS "dedicationName",
+        d.dedication_message AS "dedicationMessage",
+        d.completed_iftar AS "completedIftar", n.meals_target AS "mealsTarget",
         c.name AS "charityName", r.name AS "restaurantName", n.tracking_token::text AS "trackingToken",
         n.meal_name AS "mealName", n.feeds, n.demo_mode AS "demoMode"
       FROM donations d JOIN iftar_needs n ON n.id=d.need_id JOIN charities c ON c.id=n.charity_id
       JOIN restaurants r ON r.id=n.restaurant_id WHERE d.request_id=$1`, [input.requestId]);
     if (existing.rowCount) {
       const donation = existing.rows[0];
-      if (donation.needId !== input.needId || donation.meals !== input.meals || donation.anonymous !== input.anonymous) {
+      if (donation.needId !== input.needId || donation.meals !== input.meals || donation.anonymous !== input.anonymous
+        || donation.dedicationType !== dedicationType || donation.dedicationName !== dedicationName
+        || donation.dedicationMessage !== dedicationMessage) {
         await client.query("ROLLBACK");
         res.status(409).json({ error: "This payment reference was already used. Start a new donation." });
         return;
@@ -109,6 +117,11 @@ router.post("/donations", async (req, res): Promise<void> => {
         referenceCode: formatReferenceCode(Number(donation.needId)),
         demoMode: Boolean(donation.demoMode),
         createdAt: donation.createdAt.toISOString(),
+        dedicationName: donation.dedicationName,
+        completedIftar: Boolean(donation.completedIftar),
+        completedPeople: donation.completedIftar
+          ? Number(donation.mealsTarget) * Number(donation.feeds)
+          : null,
       }));
       return;
     }
@@ -163,10 +176,18 @@ router.post("/donations", async (req, res): Promise<void> => {
     }
 
     const amount = input.meals * need.price_per_meal;
+    const completedIftar = Number(need.meals_funded) + input.meals === Number(need.meals_target);
     const donation = await client.query(`
-      INSERT INTO donations (need_id,meals,amount,donor_name,anonymous,request_id)
-      VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,created_at`,
-      [input.needId, input.meals, amount, input.anonymous ? null : input.donorName?.trim() || null, input.anonymous, input.requestId]);
+      INSERT INTO donations (
+        need_id, meals, amount, donor_name, anonymous, dedication_type, dedication_name,
+        dedication_message, completed_iftar, request_id
+      )
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,created_at`,
+      [
+        input.needId, input.meals, amount, input.anonymous ? null : input.donorName?.trim() || null,
+        input.anonymous, dedicationType, dedicationName, dedicationMessage, completedIftar,
+        input.requestId,
+      ]);
     await client.query(`
       UPDATE iftar_needs SET
         meals_funded = meals_funded + $1,
@@ -181,6 +202,10 @@ router.post("/donations", async (req, res): Promise<void> => {
       id: donation.rows[0].id, needId: input.needId,
       referenceCode: formatReferenceCode(input.needId),
       demoMode,
+       dedicationType,
+       dedicationName,
+       completedIftar,
+       completedPeople: completedIftar ? Number(need.meals_target) * Number(need.feeds ?? 1) : null,
       meals: input.meals, amount,
       anonymous: input.anonymous, createdAt: donation.rows[0].created_at.toISOString(),
       charityName: need.charity_name, restaurantName: need.restaurant_name,

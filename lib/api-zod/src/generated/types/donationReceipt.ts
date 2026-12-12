@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { DonationReceiptDedicationType } from './donationReceiptDedicationType';
 
 export interface DonationReceipt {
   id: number;
@@ -21,4 +22,10 @@ export interface DonationReceipt {
   /** @minimum 1 */
   feeds: number;
   trackingToken: string;
+  dedicationType: DonationReceiptDedicationType;
+  /** @nullable */
+  dedicationName: string | null;
+  completedIftar: boolean;
+  /** @nullable */
+  completedPeople: number | null;
 }

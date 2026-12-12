@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -15,11 +15,25 @@ import AboutPage from '@/pages/about';
 import SignIn from '@/pages/sign-in';
 import SignUp from '@/pages/sign-up';
 import Track from '@/pages/track';
-import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import { useSession } from '@/lib/session';
+import { Route, Switch, useLocation, useSearch, Router as WouterRouter } from 'wouter';
 
 const queryClient = new QueryClient();
 
 function Router() {
+  const [location] = useLocation();
+  const search = useSearch();
+  const { account } = useSession();
+  const accountId = account?.id ?? null;
+  const accountRole = account?.role ?? null;
+  useEffect(() => {
+    if (window.location.hash === "#how-it-works") {
+      document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [location, search, accountId, accountRole]);
+
   return (
     <Layout>
       <RoutedErrorBoundary>

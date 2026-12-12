@@ -122,6 +122,16 @@ export interface Summary {
   date: string;
 }
 
+export type DonationInputDedicationType = typeof DonationInputDedicationType[keyof typeof DonationInputDedicationType];
+
+
+export const DonationInputDedicationType = {
+  myself: 'myself',
+  my_parents: 'my_parents',
+  deceased_loved_one: 'deceased_loved_one',
+  someone_special: 'someone_special',
+} as const;
+
 export interface DonationInput {
   /** @minimum 1 */
   needId: number;
@@ -138,7 +148,22 @@ export interface DonationInput {
      * @maxLength 80
      */
   requestId: string;
+  dedicationType?: DonationInputDedicationType;
+  /** @maxLength 80 */
+  dedicationName?: string;
+  /** @maxLength 240 */
+  dedicationMessage?: string;
 }
+
+export type DonationReceiptDedicationType = typeof DonationReceiptDedicationType[keyof typeof DonationReceiptDedicationType];
+
+
+export const DonationReceiptDedicationType = {
+  myself: 'myself',
+  my_parents: 'my_parents',
+  deceased_loved_one: 'deceased_loved_one',
+  someone_special: 'someone_special',
+} as const;
 
 export interface DonationReceipt {
   id: number;
@@ -155,6 +180,12 @@ export interface DonationReceipt {
   /** @minimum 1 */
   feeds: number;
   trackingToken: string;
+  dedicationType: DonationReceiptDedicationType;
+  /** @nullable */
+  dedicationName: string | null;
+  completedIftar: boolean;
+  /** @nullable */
+  completedPeople: number | null;
 }
 
 export type AccountRole = typeof AccountRole[keyof typeof AccountRole];

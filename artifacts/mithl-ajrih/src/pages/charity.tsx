@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MapPin, Clock, ChefHat, CheckCheck, ArrowUpRight, Soup, Plus, Sparkles, Hourglass, ListChecks } from "lucide-react";
@@ -25,18 +25,9 @@ function Dashboard() {
   const qc = useQueryClient();
   const search = useSearch();
   const focusId = Number(new URLSearchParams(search).get("focus") || 0) || null;
-  const scrolledFocus = useRef(false);
   const [tab, setTab] = useState<"needs" | "post">("needs");
   const dash = useGetCharityDashboard({ query: { queryKey: getGetCharityDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
-  useEffect(() => {
-    if (!focusId || scrolledFocus.current || !dash.data) return;
-    const el = document.querySelector(`[data-testid="card-my-need-${focusId}"]`);
-    if (el) {
-      scrolledFocus.current = true;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, [focusId, tab, dash.data]);
   if (dash.isLoading) return <DashboardSkeleton />;
   if (dash.isError || !dash.data) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message={errorMessage(dash.error)} onRetry={() => dash.refetch()} /></div>;
   const { account, needs } = dash.data;

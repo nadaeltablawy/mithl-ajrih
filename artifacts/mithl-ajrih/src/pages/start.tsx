@@ -18,7 +18,7 @@ const cards = [
 const steps = [
   <>Open <b>Restaurant</b> → tap <b>"Try demo restaurant"</b> → <b>Accept</b> your personal demo request.</>,
   <>Tap <b>"Continue as donor →"</b> → fund meals on that exact request.</>,
-  <>Follow your highlighted reference. For all ten trays, tap <b>"Start cooking"</b>. For fewer trays, tap <b>"Close funding &amp; prepare"</b> on that same request. Then add the photo and mark it delivered.</>,
+  <>Tap <b>"Continue as restaurant →"</b> first. Follow your highlighted reference. For all ten trays, tap <b>"Start cooking"</b>. For fewer trays, tap <b>"Close funding &amp; prepare"</b> on that same request. Then add the photo and mark it delivered.</>,
   <>Tap <b>"Continue as charity →"</b> → <b>Confirm received</b> → tap <b>"See the donor's timeline →"</b>.</>,
 ];
 
@@ -123,6 +123,10 @@ export default function Start() {
             <a
               href="#how-it-works"
               data-testid="button-hero-how-it-works"
+              onClick={(event) => {
+                event.preventDefault();
+                document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
+              }}
               className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#FAF6EE]/35 px-5 py-3 text-sm font-semibold text-[#FAF6EE] transition-colors hover:bg-white/10"
             >
               See how it works

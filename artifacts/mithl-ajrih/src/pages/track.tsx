@@ -32,6 +32,7 @@ export default function Track() {
   const receivedDone = !!n.receivedAt;
   const fundedPeople = n.mealsFunded * n.feeds;
   const targetPeople = n.mealsTarget * n.feeds;
+  const deliveredPeople = (n.mealsToCook ?? n.mealsFunded) * n.feeds;
 
   const acceptedBody = n.status === "declined"
     ? (n.declineReason || "The kitchen couldn't take this order.")
@@ -88,6 +89,13 @@ export default function Track() {
         </div>
       </section>
       <section className="mx-auto max-w-xl px-5 py-10">
+        {receivedDone && (
+          <article className="mb-8 overflow-hidden rounded-[26px] border border-[#C9A227]/45 bg-gradient-to-br from-[#0F1B2D] to-[#182840] px-5 py-6 text-center text-[#FAF6EE] shadow-[var(--shadow-md)] sm:px-7" data-testid="panel-completion">
+            <p className="font-amiri text-2xl leading-relaxed text-[#E0BC4A]" dir="rtl" lang="ar">🌙 الحمد لله، وصلت صدقتك</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#FAF6EE]/90">Your generosity helped provide iftar for {deliveredPeople} fasting people today.</p>
+            <p className="mt-3 font-amiri text-xl leading-relaxed text-[#E0BC4A]" dir="rtl" lang="ar">تقبّل الله منكم صالح الأعمال 🤍</p>
+          </article>
+        )}
         <ol className="relative">
           {steps.map((s, i) => (
             <li key={s.key} className="rise relative flex gap-4 pb-8 last:pb-0" style={{ animationDelay: i * 110 + "ms" }} data-testid={"step-" + s.key}>
@@ -98,8 +106,8 @@ export default function Track() {
               <div className="flex-1 pt-1">
                 <div className="flex items-baseline justify-between gap-3"><h2 className={"font-semibold " + (s.done || i === current ? "" : "text-muted-foreground")}>{s.title}</h2>{fmt(s.at) && <span className="text-xs tabular-nums text-muted-foreground">{fmt(s.at)}</span>}</div>
                 <p className="mt-1 text-sm text-muted-foreground">{s.body}</p>
-                {s.key === "delivered" && n.photoUrl && <a href={n.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-3 block w-fit max-w-full">
-                  <img src={n.photoUrl} alt={"Delivery of iftar meals to " + n.charityName} data-testid="img-delivery" className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/30 object-contain" loading="lazy" />
+                {s.key === "delivered" && n.photoUrl && <a href={n.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-3 block w-full max-w-full cursor-zoom-in">
+                  <img src={n.photoUrl} alt={"Delivery of iftar meals to " + n.charityName} data-testid="img-delivery" className="h-auto w-full max-h-none rounded-2xl border border-[#C9A227]/30 object-contain" loading="lazy" />
                 </a>}
               </div>
             </li>

@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { DonationInputDedicationType } from './donationInputDedicationType';
 
 export interface DonationInput {
   /** @minimum 1 */
@@ -22,4 +23,9 @@ export interface DonationInput {
      * @maxLength 80
      */
   requestId: string;
+  dedicationType?: DonationInputDedicationType;
+  /** @maxLength 80 */
+  dedicationName?: string;
+  /** @maxLength 240 */
+  dedicationMessage?: string;
 }

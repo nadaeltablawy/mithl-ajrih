@@ -37,7 +37,6 @@ function Dashboard() {
   const [deliveredBanner, setDeliveredBanner] = useState<IftarNeed | null>(null);
   const [switchingRole, setSwitchingRole] = useState(false);
   const inited = useRef(false);
-  const scrolledFocus = useRef(false);
   const dash = useGetRestaurantDashboard({ query: { queryKey: getGetRestaurantDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
   const reqCount = dash.data?.orders.filter((o) => o.status === "awaiting restaurant").length;
@@ -52,15 +51,6 @@ function Dashboard() {
       setTab(reqCount > 0 ? "requests" : "orders");
     }
   }, [reqCount, requestedTab, focusId, dash.data]);
-
-  useEffect(() => {
-    if (!focusId || scrolledFocus.current || !dash.data) return;
-    const el = document.querySelector(`[data-testid="card-order-${focusId}"], [data-testid="card-request-${focusId}"]`);
-    if (el) {
-      scrolledFocus.current = true;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, [focusId, tab, dash.data]);
 
   const continueAsDonor = async (need: IftarNeed) => {
     if (switchingRole) return;

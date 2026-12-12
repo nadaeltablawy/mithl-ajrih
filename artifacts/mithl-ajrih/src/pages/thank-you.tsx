@@ -62,10 +62,24 @@ export default function ThankYou() {
           <h1 className="rise mt-8 text-4xl sm:text-5xl font-semibold tracking-tight" style={{ animationDelay: "300ms" }}>Jazak Allah khair</h1>
           <p className="rise mt-4 text-lg text-[#FAF6EE]/80" style={{ animationDelay: "420ms" }} data-testid="text-thank-meals">You just gave {receipt.meals} {mealUnitLabel(mealName, receipt.meals)} — about {people}.</p>
           <p className="rise mt-2 text-sm text-[#C9A227] tabular-nums" style={{ animationDelay: "500ms" }} data-testid="text-thank-amount">{egp(receipt.amount)} · {receipt.referenceCode} · demo payment</p>
+          {receipt.completedIftar && (
+            <div className="rise mx-auto mt-6 max-w-lg rounded-2xl border border-[#C9A227]/40 bg-[#FAF6EE]/10 p-5 text-left" data-testid="panel-iftar-complete">
+              <p className="text-sm leading-relaxed text-[#FAF6EE]/90"><span className="font-amiri text-lg" dir="rtl" lang="ar">الحمد لله</span> — tonight&apos;s iftar is fully funded. Your gift completed an iftar for {receipt.completedPeople ?? peopleCount} fasting people. May Allah accept it from you 🤍</p>
+            </div>
+          )}
         </div>
       </section>
 
       <section className="mx-auto max-w-xl px-5 -mt-8 relative z-10 pb-16">
+        {receipt.dedicationType && receipt.dedicationType !== "myself" && (
+          <div className="mb-6 rounded-[26px] border border-[#C9A227]/35 bg-[#FBF5E4] p-5 text-center shadow-[var(--shadow)]" data-testid="panel-dedication-thanks">
+            <p className="font-amiri text-2xl leading-relaxed text-[#6E5714]" dir="rtl" lang="ar">اللهم تقبّلها منّا ومنهم 🤍</p>
+            <p className="mt-2 text-sm leading-relaxed">May Allah accept this iftar on behalf of {receipt.dedicationName?.trim() || "your loved one"}.</p>
+            {receipt.dedicationType === "deceased_loved_one" && (
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground" data-testid="text-continuing-charity">صدقة جارية — may it be a continuing charity for them.</p>
+            )}
+          </div>
+        )}
         <div className="rise rounded-[26px] border border-[#C9A227]/40 bg-card p-6 sm:p-8 text-center shadow-[var(--shadow-md)]" style={{ animationDelay: "600ms" }}>
           <p dir="rtl" lang="ar" className="font-amiri text-2xl leading-[2.1]">«مَن فطَّر صائمًا كان له <span className="text-[#B08A17]">مثلُ أجرِه</span>، غيرَ أنَّه لا يَنقُصُ مِن أجرِ الصائمِ شيئًا»</p>
           <p dir="rtl" lang="ar" className="font-amiri mt-3 text-sm text-muted-foreground">رواه الترمذي وابن ماجه، وصححه ابن حبان</p>

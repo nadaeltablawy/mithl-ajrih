@@ -428,9 +428,12 @@ components:
         donorName: { type: string, maxLength: 80 }
         anonymous: { type: boolean }
         requestId: { type: string, minLength: 10, maxLength: 80 }
+        dedicationType: { type: string, enum: [myself, my_parents, deceased_loved_one, someone_special], default: myself }
+        dedicationName: { type: string, maxLength: 80 }
+        dedicationMessage: { type: string, maxLength: 240 }
     DonationReceipt:
       type: object
-      required: [id, needId, referenceCode, demoMode, meals, amount, anonymous, createdAt, charityName, restaurantName, mealName, feeds, trackingToken]
+      required: [id, needId, referenceCode, demoMode, meals, amount, anonymous, createdAt, charityName, restaurantName, mealName, feeds, trackingToken, dedicationType, dedicationName, completedIftar, completedPeople]
       properties:
         id: { type: integer }
         needId: { type: integer }
@@ -445,6 +448,10 @@ components:
         mealName: { type: string }
         feeds: { type: integer, minimum: 1 }
         trackingToken: { type: string }
+        dedicationType: { type: string, enum: [myself, my_parents, deceased_loved_one, someone_special] }
+        dedicationName: { type: [string, "null"] }
+        completedIftar: { type: boolean }
+        completedPeople: { type: [integer, "null"] }
     Account:
       type: object
       required: [id, role, organizationName, contactPerson, email, neighborhood, verified]

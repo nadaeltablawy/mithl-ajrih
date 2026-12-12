@@ -15,6 +15,11 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
   const fundedPeople = need.mealsFunded * need.feeds;
   const targetPeople = need.mealsTarget * need.feeds;
   const left = Math.max(0, need.mealsTarget - need.mealsFunded) * need.feeds;
+  const remainingMeals = Math.max(0, need.mealsTarget - need.mealsFunded);
+  const canComplete = need.status === "open" && !need.fundingClosed && remainingMeals > 0;
+  const closesText = need.demoMode
+    ? need.fundingClosesAt.startsWith("in ") ? need.fundingClosesAt : `in ${need.fundingClosesAt}`
+    : `at ${need.fundingClosesAt}`;
   return (
     <article data-testid={"card-need-" + need.id} style={{ animationDelay: index * 90 + "ms" }}
       className={"rise group rounded-[26px] border bg-card p-5 sm:p-6 transition-all duration-300 " + (need.isVisitorDemo ? "border-2 border-[#C9A227] shadow-[var(--shadow-md)]" : full ? "border-[#C9A227]/50 bg-[#FBF5E4]" : "border-[#C9A227]/25 shadow-[var(--shadow)] hover:-translate-y-1 hover:shadow-[var(--shadow-md)] hover:border-[#C9A227]/55")}>
@@ -39,6 +44,11 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
           <div className="flex flex-wrap items-center gap-2"><p className="text-sm text-muted-foreground">{need.neighborhood}</p>{need.verified && <VerifiedBadge verified small testId={"badge-verified-" + need.id} />}{!need.isVisitorDemo && need.status !== "open" && need.status !== "fully funded" && <span data-testid={"text-ref-" + need.id} className="text-[11px] font-medium tabular-nums text-muted-foreground">{need.referenceCode}</span>}</div>
         </div>
       </div>
+      {canComplete && (
+        <p className="mt-4 rounded-2xl border border-[#C9A227]/25 bg-[#FBF5E4] px-4 py-3 text-sm leading-relaxed text-[#6E5714]" data-testid={"text-complete-need-" + need.id}>
+          🌙 Help complete tonight&apos;s iftar — {fundedPeople} of {targetPeople} people sponsored, only {left} left. Funding closes {closesText}.
+        </p>
+      )}
       <dl className="mt-5 grid gap-2.5 text-sm">
         <div className="flex gap-2.5"><ChefHat className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd><span className="font-medium" data-testid={"text-meal-" + need.id}>{need.mealName}</span><span className="text-muted-foreground"> · {egp(need.pricePerMeal)} / {mealPriceUnitLabel(need.mealName)} · {need.restaurantName}</span></dd></div>
         <div className="flex gap-2.5"><MapPin className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryPlace}</dd></div>
@@ -65,10 +75,18 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
             <button disabled data-testid={"button-give-" + need.id} className="rounded-full bg-[#E8DFC9] px-5 py-2.5 text-sm font-semibold text-[#1C2433]/45 cursor-not-allowed">Give iftar</button>
           </div>
         ) : (
-          <Link href={"/give/" + need.id} data-testid={"button-give-" + need.id}
-            className="flex w-full items-center justify-center rounded-full bg-[#C9A227] px-5 py-3 text-sm font-semibold text-[#0F1B2D] transition-all duration-200 hover:bg-[#D4AF3A] active:scale-[.98]">
-            Give iftar
-          </Link>
+          <div className="grid gap-2">
+            {canComplete && (
+              <Link href={`/give/${need.id}?complete=1`} data-testid={"button-complete-iftar-" + need.id}
+                className="flex w-full items-center justify-center rounded-full bg-[#C9A227] px-5 py-3 text-sm font-semibold text-[#0F1B2D] transition-all duration-200 hover:bg-[#D4AF3A] active:scale-[.98]">
+                Complete this iftar — {egp(remainingMeals * need.pricePerMeal)}
+              </Link>
+            )}
+            <Link href={"/give/" + need.id} data-testid={"button-give-" + need.id}
+              className="flex w-full items-center justify-center rounded-full border border-[#C9A227]/45 bg-card px-5 py-3 text-sm font-semibold text-[#0F1B2D] transition-all duration-200 hover:bg-[#C9A227]/10 active:scale-[.98]">
+              Give iftar
+            </Link>
+          </div>
         )}
       </div>
     </article>
