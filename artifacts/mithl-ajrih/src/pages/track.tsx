@@ -3,7 +3,7 @@ import { Check, MapPin, Clock, ChefHat } from "lucide-react";
 import { useTrackIftar, getTrackIftarQueryKey } from "@workspace/api-client-react";
 import { NightPanel, ErrorNote, Skel, VerifiedBadge } from "@/components/portal";
 import { Reflection } from "@/components/reflection";
-import { egp, errorStatus, mealUnitLabel, peopleLabel } from "@/lib/app";
+import { egp, errorStatus, mealPriceUnitLabel } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString("en-EG", { hour: "numeric", minute: "2-digit" }) : null;
@@ -27,22 +27,46 @@ export default function Track() {
   const stopped = n.status === "declined" || n.status === "cancelled";
   const accepted = !!n.acceptedAt || (n.status !== "awaiting restaurant" && !stopped);
   const funded = ["fully funded", "ready to cook", "cooking", "delivered"].includes(n.status);
-  const cookN = n.mealsToCook ?? n.mealsFunded;
+  const cookingDone = !!n.cookingAt || n.status === "cooking" || n.status === "delivered";
+  const deliveredDone = !!n.deliveredAt || n.status === "delivered";
+  const receivedDone = !!n.receivedAt;
   const fundedPeople = n.mealsFunded * n.feeds;
   const targetPeople = n.mealsTarget * n.feeds;
-  const cookingBody = n.status === "cooking"
-    ? `${n.restaurantName} is preparing ${cookN} ${mealUnitLabel(n.mealName, cookN)} for ${peopleLabel(cookN * n.feeds)}.`
-    : n.status === "fully funded" || n.status === "ready to cook"
-      ? `Waiting for ${n.restaurantName} to start cooking.`
-      : n.status === "delivered"
-        ? `${n.restaurantName} prepared and delivered the meals.`
-        : "Waiting for the funding stage to finish before cooking.";
+
+  const acceptedBody = n.status === "declined"
+    ? (n.declineReason || "The kitchen couldn't take this order.")
+    : n.status === "cancelled"
+      ? "The charity withdrew this need."
+      : accepted
+        ? `${n.restaurantName} confirmed the order.`
+        : "Waiting for the restaurant to accept.";
+
+  const fundedBody = n.status === "not funded"
+    ? "Funding closed before anyone was funded."
+    : funded
+      ? n.mealsFunded < n.mealsTarget
+        ? `Funding closed — ${fundedPeople} of ${targetPeople} people funded.`
+        : `Fully funded — ${fundedPeople} people.`
+      : `${fundedPeople} of ${targetPeople} people funded so far.`;
+
+  const cookingBody = cookingDone
+    ? "Your meals are being prepared."
+    : "Waiting for the kitchen to start.";
+
+  const deliveredBody = deliveredDone
+    ? `Meals delivered at ${n.deliveryPlace}.`
+    : "Awaiting delivery.";
+
+  const receivedBody = receivedDone
+    ? `${n.charityName} confirmed the meals arrived.`
+    : "Awaiting charity confirmation.";
+
   const steps = [
-    { key: "accepted", title: n.status === "declined" ? "Declined by restaurant" : n.status === "cancelled" ? "Cancelled by charity" : accepted ? "Accepted by restaurant" : "Awaiting restaurant", done: accepted, at: n.acceptedAt, body: n.status === "declined" ? (n.declineReason || "The kitchen couldn't take this order.") : n.status === "cancelled" ? "The charity withdrew this need." : n.restaurantName + (accepted ? " confirmed the order." : " is reviewing the order.") },
-    { key: "funded", title: "Funded", done: funded, at: n.fundedAt ?? n.fundingClosedAt, body: `${fundedPeople} of ${targetPeople} people funded` + (n.status === "not funded" ? ". Funding closed before anyone was funded." : funded && n.mealsFunded < n.mealsTarget ? " — funding closed, cooking what's funded." : ".") },
-    { key: "cooking", title: "Cooking", done: !!n.cookingAt || n.status === "cooking" || n.status === "delivered", at: n.cookingAt, body: cookingBody },
-    { key: "delivered", title: "Delivered", done: !!n.deliveredAt || n.status === "delivered", at: n.deliveredAt, body: "Meals handed over at " + n.deliveryPlace + "." },
-    { key: "received", title: "Received by charity", done: !!n.receivedAt, at: n.receivedAt, body: n.charityName + " confirmed the meals arrived." },
+    { key: "accepted", title: n.status === "declined" ? "Declined by restaurant" : n.status === "cancelled" ? "Cancelled by charity" : accepted ? "Accepted by restaurant" : "Awaiting restaurant", done: accepted, at: n.acceptedAt, body: acceptedBody },
+    { key: "funded", title: "Funded", done: funded, at: n.fundedAt ?? n.fundingClosedAt, body: fundedBody },
+    { key: "cooking", title: "Cooking", done: cookingDone, at: n.cookingAt, body: cookingBody },
+    { key: "delivered", title: "Delivered", done: deliveredDone, at: n.deliveredAt, body: deliveredBody },
+    { key: "received", title: "Received by charity", done: receivedDone, at: n.receivedAt, body: receivedBody },
   ];
   const current = steps.findIndex((s) => !s.done);
 
@@ -50,11 +74,14 @@ export default function Track() {
     <div>
       <section className="night-sky text-[#FAF6EE]">
         <div className="mx-auto max-w-xl px-5 py-12 rise">
-          <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Track this iftar</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[11px] uppercase tracking-[0.28em] text-[#C9A227]">Track this iftar</p>
+            <span className="rounded-full border border-[#C9A227]/45 bg-[#C9A227]/15 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#C9A227]" data-testid="text-track-ref">{n.referenceCode}</span>
+          </div>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight" data-testid="text-track-charity">{n.charityName}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#FAF6EE]/70"><span>{n.neighborhood}</span>{n.verified && <VerifiedBadge verified small />}</div>
           <div className="mt-5 grid gap-1.5 text-sm text-[#FAF6EE]/80">
-            <span className="flex gap-2" data-testid="text-track-meal"><ChefHat className="h-4 w-4 text-[#C9A227]" />{n.mealName} · {egp(n.pricePerMeal)} · {n.restaurantName}</span>
+            <span className="flex gap-2" data-testid="text-track-meal"><ChefHat className="h-4 w-4 text-[#C9A227]" />{n.mealName} · {egp(n.pricePerMeal)} / {mealPriceUnitLabel(n.mealName)} · {n.restaurantName}</span>
             <span className="flex gap-2"><MapPin className="h-4 w-4 text-[#C9A227]" />{n.deliveryPlace}</span>
             <span className="flex gap-2"><Clock className="h-4 w-4 text-[#C9A227]" />{n.deliveryTime}</span>
           </div>

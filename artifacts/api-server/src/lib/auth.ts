@@ -6,6 +6,29 @@ import { pool } from "@workspace/db";
 const scryptAsync = promisify(crypto.scrypt);
 const SESSION_COOKIE = "mithl_session";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const VISITOR_COOKIE = "mithl_visitor";
+const VISITOR_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const VISITOR_ID_RE = /^[a-zA-Z0-9_-]{8,80}$/;
+
+export function getVisitorId(req: Request): string | null {
+  const raw = req.cookies?.[VISITOR_COOKIE];
+  if (typeof raw === "string" && VISITOR_ID_RE.test(raw)) return raw;
+  return null;
+}
+
+export function ensureVisitorId(req: Request, res: Response): string {
+  const existing = getVisitorId(req);
+  if (existing) return existing;
+  const created = crypto.randomUUID();
+  res.cookie(VISITOR_COOKIE, created, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: VISITOR_TTL_MS,
+  });
+  return created;
+}
 
 export interface SessionAccount {
   id: number;

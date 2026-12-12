@@ -197,7 +197,8 @@ const NEED_SELECT = `
     n.meals_to_cook AS "mealsToCook", n.feeds,
     n.delivery_place AS "deliveryPlace", n.delivery_time AS "deliveryTime",
     n.delivery_time_hhmm AS "deliveryTimeHhmm",
-    n.note, n.status, n.demo_mode AS "demoMode", n.decline_reason AS "declineReason",
+    n.note, n.status, n.demo_mode AS "demoMode", n.demo_visitor_id AS "demoVisitorId",
+    n.decline_reason AS "declineReason",
     n.photo_object_path AS "photoObjectPath", n.tracking_token::text AS "trackingToken",
     n.accepted_at AS "acceptedAt", n.funded_at AS "fundedAt",
     n.funding_closed_at AS "fundingClosedAt", n.cooking_at AS "cookingAt",
@@ -207,13 +208,18 @@ const NEED_SELECT = `
   JOIN restaurants r ON r.id = n.restaurant_id
 `;
 
+export function formatReferenceCode(id: number): string {
+  return `#MA-${1000 + id}`;
+}
+
 function toIso(value: unknown): string | null {
   if (!value) return null;
   if (value instanceof Date) return value.toISOString();
   return String(value);
 }
 
-export function formatNeedRow(row: Record<string, unknown>) {
+export function formatNeedRow(row: Record<string, unknown>, visitorId?: string | null) {
+  const id = Number(row.id);
   const photoObjectPath = typeof row.photoObjectPath === "string" ? row.photoObjectPath : null;
   const deliveryTimeHhmm = String(row.deliveryTimeHhmm || "16:45");
   const status = String(row.status) as
@@ -228,6 +234,8 @@ export function formatNeedRow(row: Record<string, unknown>) {
     | "not funded";
   const cutoff = cutoffMinutes(deliveryTimeHhmm);
   const demoMode = Boolean(row.demoMode);
+  const demoVisitorId = typeof row.demoVisitorId === "string" ? row.demoVisitorId : null;
+  const isVisitorDemo = Boolean(visitorId && demoVisitorId && demoVisitorId === visitorId);
   const date = String(row.date);
   const minutesUntilDelivery = demoMode ? demoMinutesUntilDelivery(date, deliveryTimeHhmm) : null;
   const fundingClosed =
@@ -238,7 +246,9 @@ export function formatNeedRow(row: Record<string, unknown>) {
         : cairoNowMinutes() >= cutoff);
 
   return {
-    id: Number(row.id),
+    id,
+    referenceCode: formatReferenceCode(id),
+    isVisitorDemo,
     charityName: String(row.charityName),
     neighborhood: String(row.neighborhood),
     description: String(row.description),
@@ -284,28 +294,29 @@ export function formatNeedRow(row: Record<string, unknown>) {
   };
 }
 
-export async function fetchNeedById(id: number) {
+export async function fetchNeedById(id: number, visitorId?: string | null) {
   const result = await pool.query(`${NEED_SELECT} WHERE n.id = $1`, [id]);
-  return result.rowCount ? formatNeedRow(result.rows[0]) : null;
+  return result.rowCount ? formatNeedRow(result.rows[0], visitorId) : null;
 }
 
-export async function fetchNeedByToken(token: string) {
+export async function fetchNeedByToken(token: string, visitorId?: string | null) {
   const result = await pool.query(`${NEED_SELECT} WHERE n.tracking_token = $1`, [token]);
-  return result.rowCount ? formatNeedRow(result.rows[0]) : null;
+  return result.rowCount ? formatNeedRow(result.rows[0], visitorId) : null;
 }
 
-export async function fetchVerifiedNeedsForDate(date: string) {
+export async function fetchVerifiedNeedsForDate(date: string, visitorId?: string | null) {
   const tomorrow = nextCairoDate(date);
   const result = await pool.query(
     `WITH ranked_demo_open AS (
        SELECT n.id,
          ROW_NUMBER() OVER (
            PARTITION BY n.charity_id
-            ORDER BY n.id DESC, (n.meals_funded > 0) DESC
+           ORDER BY (n.accepted_at IS NOT NULL) DESC, n.accepted_at DESC NULLS LAST, n.id DESC
          ) AS charity_rank
        FROM iftar_needs n
-       WHERE n.demo_mode = true AND n.status = 'open' AND n.meals_funded < n.meals_target
-          AND n.date BETWEEN $1::date AND $1::date + 14
+       WHERE n.demo_mode = true AND n.demo_visitor_id IS NULL
+         AND n.status = 'open' AND n.meals_funded < n.meals_target
+         AND n.date BETWEEN $1::date AND $1::date + 14
      ),
      visible_demo_open AS (
        SELECT id, ROW_NUMBER() OVER (ORDER BY id DESC) AS visible_rank
@@ -317,49 +328,89 @@ export async function fetchVerifiedNeedsForDate(date: string) {
         )))
        AND c.verified = true
        AND n.status = ANY($3::text[])
-       AND (n.demo_mode = false OR n.status <> 'open' OR n.id IN (SELECT id FROM visible_demo_open WHERE visible_rank <= 3))
-     ORDER BY (n.status = 'open') DESC, n.id DESC`,
-    [date, tomorrow, DONOR_VISIBLE_STATUSES],
+       AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $4)
+       AND (
+         n.demo_mode = false
+         OR n.demo_visitor_id = $4
+         OR n.status <> 'open'
+         OR (n.accepted_at IS NOT NULL AND n.accepted_at >= NOW() - INTERVAL '4 hours' AND n.meals_funded = 0)
+         OR n.id IN (SELECT id FROM visible_demo_open WHERE visible_rank <= 3)
+       )
+     ORDER BY (n.demo_visitor_id IS NOT NULL AND n.demo_visitor_id = $4) DESC, (n.status = 'open') DESC, n.id DESC`,
+    [date, tomorrow, DONOR_VISIBLE_STATUSES, visitorId ?? null],
   );
-  const formatted = result.rows.map(formatNeedRow);
+  const formatted = result.rows.map((r) => formatNeedRow(r, visitorId));
+  const nowMs = Date.now();
+  const isFreshlyAccepted = (need: (typeof formatted)[number]) => {
+    if (!need.acceptedAt) return false;
+    const ms = Date.parse(need.acceptedAt);
+    return Number.isFinite(ms) && nowMs - ms < 15 * 60 * 1000;
+  };
   const minutesLeft = (need: (typeof formatted)[number]) =>
     need.demoMinutesUntilDelivery ?? (parseHhmmToMinutes(need.deliveryTimeHhmm) - cairoNowMinutes());
   const fundable = formatted
     .filter((need) => need.status === "open" && !need.fundingClosed && need.mealsFunded < need.mealsTarget)
-    .sort((a, b) => minutesLeft(a) - minutesLeft(b) || a.id - b.id);
+    .sort((a, b) => {
+      if (a.isVisitorDemo !== b.isVisitorDemo) return a.isVisitorDemo ? -1 : 1;
+      const aFresh = isFreshlyAccepted(a);
+      const bFresh = isFreshlyAccepted(b);
+      if (aFresh !== bFresh) return aFresh ? -1 : 1;
+      if (aFresh && bFresh) {
+        return (Date.parse(b.acceptedAt || "") || 0) - (Date.parse(a.acceptedAt || "") || 0);
+      }
+      return minutesLeft(a) - minutesLeft(b) || a.id - b.id;
+    });
   const recentTimestamp = (need: (typeof formatted)[number]) =>
     Date.parse(need.deliveredAt || need.cookingAt || need.fundedAt || need.acceptedAt || "") || 0;
   const recentlyFunded = formatted
     .filter((need) => ["fully funded", "ready to cook", "cooking", "delivered"].includes(need.status))
-    .sort((a, b) => recentTimestamp(b) - recentTimestamp(a) || b.id - a.id)
+    .sort((a, b) => {
+      if (a.isVisitorDemo !== b.isVisitorDemo) return a.isVisitorDemo ? -1 : 1;
+      return recentTimestamp(b) - recentTimestamp(a) || b.id - a.id;
+    })
     .slice(0, 4);
   return [...fundable, ...recentlyFunded];
 }
 
-export async function fetchCharityNeeds(charityId: number, limit?: number) {
-  const limitSql = limit == null ? "" : "LIMIT $2";
+export async function fetchCharityNeeds(charityId: number, visitorId?: string | null, limit?: number) {
+  const limitSql = limit == null ? "" : "LIMIT $3";
   const result = await pool.query(
-    `${NEED_SELECT} WHERE n.charity_id = $1
-     ORDER BY n.date DESC,
+    `${NEED_SELECT}
+     WHERE n.charity_id = $1
+       AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $2)
+     ORDER BY (n.demo_visitor_id IS NOT NULL AND n.demo_visitor_id = $2) DESC, n.date DESC,
        CASE n.status WHEN 'awaiting restaurant' THEN 0 WHEN 'open' THEN 1 ELSE 2 END,
        n.id DESC ${limitSql}`,
-    limit == null ? [charityId] : [charityId, limit],
+    limit == null ? [charityId, visitorId ?? null] : [charityId, visitorId ?? null, limit],
   );
-  return result.rows.map(formatNeedRow);
+  return result.rows.map((r) => formatNeedRow(r, visitorId));
 }
 
-export async function fetchRestaurantOrdersForDate(restaurantId: number, date: string) {
+export async function fetchRestaurantOrdersForDate(
+  restaurantId: number,
+  date: string,
+  visitorId?: string | null,
+  isDemoRestaurant = false,
+) {
   const result = await pool.query(
     `${NEED_SELECT}
      WHERE n.restaurant_id = $1
        AND (n.date = $2 OR (n.demo_mode = true AND n.date BETWEEN $2::date AND $2::date + 14))
-     ORDER BY n.id DESC`,
-    [restaurantId, date],
+       AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $3)
+     ORDER BY (n.demo_visitor_id IS NOT NULL AND n.demo_visitor_id = $3) DESC, n.id DESC`,
+    [restaurantId, date, visitorId ?? null],
   );
-  return result.rows.map(formatNeedRow);
+  const formatted = result.rows.map((r) => formatNeedRow(r, visitorId));
+  if (isDemoRestaurant && visitorId) {
+    const hasVisitorAwaiting = formatted.some((o) => o.isVisitorDemo && o.status === "awaiting restaurant");
+    if (hasVisitorAwaiting) {
+      return formatted.filter((o) => !(o.status === "awaiting restaurant" && o.demoMode && !o.isVisitorDemo));
+    }
+  }
+  return formatted;
 }
 
-export async function fetchKitchenWithMeals(restaurantId: number, date: string) {
+export async function fetchKitchenWithMeals(restaurantId: number, date: string, visitorId?: string | null) {
   const rRes = await pool.query(
     `SELECT r.id, r.name, r.neighborhood, r.daily_capacity AS "dailyCapacity",
         COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))
@@ -367,9 +418,10 @@ export async function fetchKitchenWithMeals(restaurantId: number, date: string) 
       FROM restaurants r
       LEFT JOIN iftar_needs n ON n.restaurant_id = r.id
         AND (n.date = $2 OR (n.demo_mode = true AND n.date BETWEEN $2::date AND $2::date + 14))
+        AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $4)
       WHERE r.id = $1
       GROUP BY r.id`,
-    [restaurantId, date, ACTIVE_CAPACITY_STATUSES],
+    [restaurantId, date, ACTIVE_CAPACITY_STATUSES, visitorId ?? null],
   );
   if (!rRes.rowCount) return null;
   const row = rRes.rows[0];
@@ -411,6 +463,7 @@ export async function fetchAvailableKitchens(date: string) {
           FILTER (WHERE n.status = ANY($2::text[])), 0)::int AS booked
       FROM restaurants r
       LEFT JOIN iftar_needs n ON n.restaurant_id = r.id
+        AND n.demo_visitor_id IS NULL
         AND (n.date = $1 OR (n.demo_mode = true AND n.date BETWEEN $1::date AND $1::date + 14))
       GROUP BY r.id
       HAVING r.daily_capacity - COALESCE(SUM(COALESCE(n.meals_to_cook, n.meals_target))

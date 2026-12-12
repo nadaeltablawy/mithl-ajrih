@@ -9,6 +9,7 @@ import {
   TrackIftarResponse,
 } from "@workspace/api-zod";
 import { seedToday, cairoDate } from "../lib/seed";
+import { getVisitorId } from "../lib/auth";
 import {
   addCairoMinutes,
   cairoNowMinutes,
@@ -16,6 +17,7 @@ import {
   demoMinutesUntilDelivery,
   DONOR_VISIBLE_STATUSES,
   formatDemoDeliveryTime,
+  formatReferenceCode,
   fetchNeedByToken,
   fetchVerifiedNeedsForDate,
   syncExpiredCutoffs,
@@ -23,18 +25,20 @@ import {
 
 const router: IRouter = Router();
 
-router.get("/needs", async (_req, res): Promise<void> => {
+router.get("/needs", async (req, res): Promise<void> => {
   await seedToday();
   const date = cairoDate();
   await syncExpiredCutoffs(date);
-  const needs = await fetchVerifiedNeedsForDate(date);
+  const visitorId = getVisitorId(req);
+  const needs = await fetchVerifiedNeedsForDate(date, visitorId);
   res.json(ListNeedsResponse.parse(needs));
 });
 
-router.get("/summary", async (_req, res): Promise<void> => {
+router.get("/summary", async (req, res): Promise<void> => {
   await seedToday();
   const date = cairoDate();
   await syncExpiredCutoffs(date);
+  const visitorId = getVisitorId(req);
   const result = await pool.query(`
     SELECT COALESCE(SUM(n.meals_funded),0)::int AS "mealsFunded",
       COALESCE(SUM(n.meals_funded * n.feeds),0)::int AS "peopleFed",
@@ -43,14 +47,16 @@ router.get("/summary", async (_req, res): Promise<void> => {
         JOIN iftar_needs i ON i.id = d.need_id
         JOIN charities c2 ON c2.id = i.charity_id
         WHERE c2.verified = true AND i.status = ANY($2::text[])
+          AND (i.demo_visitor_id IS NULL OR i.demo_visitor_id = $3)
           AND ((i.demo_mode = false AND i.date = $1)
             OR (i.demo_mode = true AND i.date BETWEEN $1::date AND $1::date + 14))) AS "donorsCount"
     FROM iftar_needs n
     JOIN charities c ON c.id = n.charity_id
     WHERE c.verified = true AND n.status = ANY($2::text[])
+      AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $3)
       AND ((n.demo_mode = false AND n.date = $1)
         OR (n.demo_mode = true AND n.date BETWEEN $1::date AND $1::date + 14))`,
-    [date, DONOR_VISIBLE_STATUSES],
+    [date, DONOR_VISIBLE_STATUSES, visitorId],
   );
   res.json(GetSummaryResponse.parse({ ...result.rows[0], date }));
 });
@@ -63,7 +69,7 @@ router.get("/track/:token", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid tracking link." });
     return;
   }
-  const need = await fetchNeedByToken(params.data.token);
+  const need = await fetchNeedByToken(params.data.token, getVisitorId(req));
   if (!need) {
     res.status(404).json({ error: "This iftar could not be found." });
     return;
@@ -86,8 +92,8 @@ router.post("/donations", async (req, res): Promise<void> => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [input.requestId]);
     const existing = await client.query(`
       SELECT d.id, d.need_id AS "needId", d.meals, d.amount, d.anonymous, d.created_at AS "createdAt",
-        c.name AS "charityName", r.name AS "restaurantName", n.tracking_token::text AS "trackingToken"
-        , n.meal_name AS "mealName", n.feeds
+        c.name AS "charityName", r.name AS "restaurantName", n.tracking_token::text AS "trackingToken",
+        n.meal_name AS "mealName", n.feeds, n.demo_mode AS "demoMode"
       FROM donations d JOIN iftar_needs n ON n.id=d.need_id JOIN charities c ON c.id=n.charity_id
       JOIN restaurants r ON r.id=n.restaurant_id WHERE d.request_id=$1`, [input.requestId]);
     if (existing.rowCount) {
@@ -98,7 +104,12 @@ router.post("/donations", async (req, res): Promise<void> => {
         return;
       }
       await client.query("COMMIT");
-      res.status(201).json(CreateDonationResponse.parse({ ...donation, createdAt: donation.createdAt.toISOString() }));
+      res.status(201).json(CreateDonationResponse.parse({
+        ...donation,
+        referenceCode: formatReferenceCode(Number(donation.needId)),
+        demoMode: Boolean(donation.demoMode),
+        createdAt: donation.createdAt.toISOString(),
+      }));
       return;
     }
 
@@ -167,7 +178,10 @@ router.post("/donations", async (req, res): Promise<void> => {
       [input.meals, input.needId]);
     await client.query("COMMIT");
     res.status(201).json(CreateDonationResponse.parse({
-      id: donation.rows[0].id, needId: input.needId, meals: input.meals, amount,
+      id: donation.rows[0].id, needId: input.needId,
+      referenceCode: formatReferenceCode(input.needId),
+      demoMode,
+      meals: input.meals, amount,
       anonymous: input.anonymous, createdAt: donation.rows[0].created_at.toISOString(),
       charityName: need.charity_name, restaurantName: need.restaurant_name,
       mealName: need.meal_name, feeds: Number(need.feeds ?? 1),

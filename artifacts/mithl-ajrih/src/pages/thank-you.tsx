@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Share2, ArrowRight } from "lucide-react";
+import { Share2, ArrowRight, Loader2, UtensilsCrossed } from "lucide-react";
+import { demoSignIn } from "@workspace/api-client-react";
 import { Crescent, Star } from "@/components/crescent";
 import { GoldButton, GhostButton } from "@/components/layout";
-import { appUrl, copyText, egp, loadReceipt, mealUnitLabel, peopleLabel } from "@/lib/app";
+import { appUrl, copyText, egp, errorMessage, loadReceipt, mealUnitLabel, peopleLabel } from "@/lib/app";
+import { useSessionSwap } from "@/lib/session";
 import { useToast } from "@/hooks/use-toast";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
@@ -10,7 +13,9 @@ export default function ThankYou() {
   usePageMeta("Jazak Allah khair", "Your iftar gift is confirmed. A partner restaurant will cook the meals and the charity will serve them before Maghrib.");
   const receipt = loadReceipt();
   const [, navigate] = useLocation();
+  const swap = useSessionSwap();
   const { toast } = useToast();
+  const [switching, setSwitching] = useState(false);
 
   if (!receipt) return (
     <div className="mx-auto max-w-lg px-5 py-20 text-center rise">
@@ -25,6 +30,20 @@ export default function ThankYou() {
   const peopleCount = receipt.meals * feeds;
   const people = peopleLabel(peopleCount);
   const mealName = receipt.mealName || "iftar meal";
+
+  const continueAsRestaurant = async () => {
+    if (switching) return;
+    setSwitching(true);
+    try {
+      const account = await demoSignIn({ role: "restaurant" });
+      swap(account);
+      navigate(`/restaurant?tab=orders&focus=${receipt.needId}`);
+    } catch (e) {
+      toast({ title: "Couldn't switch role", description: errorMessage(e), variant: "destructive" });
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const share = async () => {
     const msg = "I just gave iftar to " + people + " in Cairo with Mithl Ajrih. Give an iftar. Earn the same reward. " + appUrl();
@@ -42,7 +61,7 @@ export default function ThankYou() {
           <Crescent className="glowin mx-auto h-28 w-28 sm:h-32 sm:w-32" />
           <h1 className="rise mt-8 text-4xl sm:text-5xl font-semibold tracking-tight" style={{ animationDelay: "300ms" }}>Jazak Allah khair</h1>
           <p className="rise mt-4 text-lg text-[#FAF6EE]/80" style={{ animationDelay: "420ms" }} data-testid="text-thank-meals">You just gave {receipt.meals} {mealUnitLabel(mealName, receipt.meals)} — about {people}.</p>
-          <p className="rise mt-2 text-sm text-[#C9A227] tabular-nums" style={{ animationDelay: "500ms" }} data-testid="text-thank-amount">{egp(receipt.amount)} · demo payment</p>
+          <p className="rise mt-2 text-sm text-[#C9A227] tabular-nums" style={{ animationDelay: "500ms" }} data-testid="text-thank-amount">{egp(receipt.amount)} · {receipt.referenceCode} · demo payment</p>
         </div>
       </section>
 
@@ -52,6 +71,27 @@ export default function ThankYou() {
           <p dir="rtl" lang="ar" className="font-amiri mt-3 text-sm text-muted-foreground">رواه الترمذي وابن ماجه، وصححه ابن حبان</p>
           <p className="mt-4 text-sm font-medium">Give an iftar. Earn the same reward.</p>
         </div>
+
+        {receipt.demoMode && (
+          <div className="mt-6 rounded-[26px] border-2 border-[#B5533C]/45 bg-[#FFFDF8] p-5 sm:p-6 shadow-[var(--shadow)]" data-testid="panel-guided-restaurant">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#B5533C]">
+              <UtensilsCrossed className="h-3.5 w-3.5" /> Next step in the demo
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-foreground">
+              Meals for <span className="font-semibold tabular-nums">{receipt.referenceCode}</span> are funded. Switch to {receipt.restaurantName} to start cooking and deliver with a photo.
+            </p>
+            <GoldButton
+              type="button"
+              onClick={continueAsRestaurant}
+              disabled={switching}
+              className="mt-4 w-full"
+              data-testid="button-continue-restaurant"
+            >
+              {switching ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Continue as restaurant →
+            </GoldButton>
+          </div>
+        )}
 
         <div className="mt-6 rounded-[26px] border border-[#C9A227]/25 bg-[#F3ECDD] p-6">
           <p className="text-xs uppercase tracking-[0.24em] font-semibold text-[#8A6C0E]">What happens next</p>

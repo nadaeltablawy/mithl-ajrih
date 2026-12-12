@@ -9,6 +9,8 @@
 export interface DonationReceipt {
   id: number;
   needId: number;
+  referenceCode: string;
+  demoMode: boolean;
   meals: number;
   amount: number;
   anonymous: boolean;

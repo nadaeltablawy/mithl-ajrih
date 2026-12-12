@@ -325,6 +325,8 @@ components:
       type: object
       required:
         - id
+        - referenceCode
+        - isVisitorDemo
         - charityName
         - neighborhood
         - description
@@ -361,6 +363,8 @@ components:
         - receivedAt
       properties:
         id: { type: integer }
+        referenceCode: { type: string }
+        isVisitorDemo: { type: boolean }
         charityName: { type: string }
         neighborhood: { type: string }
         description: { type: string }
@@ -426,10 +430,12 @@ components:
         requestId: { type: string, minLength: 10, maxLength: 80 }
     DonationReceipt:
       type: object
-      required: [id, needId, meals, amount, anonymous, createdAt, charityName, restaurantName, mealName, feeds, trackingToken]
+      required: [id, needId, referenceCode, demoMode, meals, amount, anonymous, createdAt, charityName, restaurantName, mealName, feeds, trackingToken]
       properties:
         id: { type: integer }
         needId: { type: integer }
+        referenceCode: { type: string }
+        demoMode: { type: boolean }
         meals: { type: integer }
         amount: { type: integer }
         anonymous: { type: boolean }

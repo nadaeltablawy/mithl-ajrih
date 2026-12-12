@@ -51,6 +51,7 @@ export function mealUnitLabel(mealName: string, count: number): string {
 
 export function mealPriceUnitLabel(mealName: string): string {
   const name = mealName.trim().toLowerCase();
+  if (name === "family iftar tray") return "family tray";
   if (name.split(/\s+/).includes("tray")) return "tray";
   return "meal";
 }

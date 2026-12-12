@@ -10,7 +10,7 @@ import {
   ConfirmReceivedParams,
   ConfirmReceivedResponse,
 } from "@workspace/api-zod";
-import { requireRole, toPublicAccount } from "../lib/auth";
+import { getVisitorId, requireRole, toPublicAccount } from "../lib/auth";
 import {
   ACTIVE_CAPACITY_STATUSES,
   fetchAvailableKitchens,
@@ -41,9 +41,11 @@ router.get("/charity/dashboard", async (req, res): Promise<void> => {
   const account = await requireRole(req, res, "charity");
   if (!account || !account.charityId) return;
   await syncExpiredCutoffs(cairoDate());
+  const visitorId = getVisitorId(req);
   const needs = await fetchCharityNeeds(
     account.charityId,
-    account.email === "charity@mithlajrih.demo" ? 4 : undefined,
+    visitorId,
+    account.email === "charity@mithlajrih.demo" ? 5 : undefined,
   );
   res.json(GetCharityDashboardResponse.parse({
     account: toPublicAccount(account),
@@ -112,6 +114,7 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
        `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1
+         AND demo_visitor_id IS NULL
          AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
          AND status = ANY($3::text[])`,
       [input.restaurantId, deliveryDate, ACTIVE_CAPACITY_STATUSES],
@@ -155,7 +158,7 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
     );
     await client.query("COMMIT");
 
-    const created = await fetchNeedById(inserted.rows[0].id);
+    const created = await fetchNeedById(inserted.rows[0].id, getVisitorId(req));
     res.status(201).json(PostNeedResponse.parse(created));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -204,7 +207,7 @@ router.post("/charity/needs/:id/cancel", async (req, res): Promise<void> => {
     await client.query(`UPDATE iftar_needs SET status = 'cancelled' WHERE id = $1`, [need.id]);
     await client.query("COMMIT");
 
-    const updated = await fetchNeedById(need.id);
+    const updated = await fetchNeedById(need.id, getVisitorId(req));
     res.json(CancelNeedResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -252,7 +255,7 @@ router.post("/charity/needs/:id/receive", async (req, res): Promise<void> => {
     }
     await client.query("COMMIT");
 
-    const updated = await fetchNeedById(need.id);
+    const updated = await fetchNeedById(need.id, getVisitorId(req));
     res.json(ConfirmReceivedResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");

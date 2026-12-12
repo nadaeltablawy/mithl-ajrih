@@ -64,6 +64,8 @@ export const IftarNeedStatus = {
 
 export interface IftarNeed {
   id: number;
+  referenceCode: string;
+  isVisitorDemo: boolean;
   charityName: string;
   neighborhood: string;
   description: string;
@@ -141,6 +143,8 @@ export interface DonationInput {
 export interface DonationReceipt {
   id: number;
   needId: number;
+  referenceCode: string;
+  demoMode: boolean;
   meals: number;
   amount: number;
   anonymous: boolean;

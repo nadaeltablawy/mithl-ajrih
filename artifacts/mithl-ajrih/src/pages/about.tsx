@@ -6,7 +6,7 @@ import { usePageMeta } from "@/hooks/use-page-meta";
 
 const steps = [
   { icon: Building2, title: "Charity posts a need", body: "How many iftar meals it needs today, where, and by what time." },
-  { icon: HandHeart, title: "Donors fund meals", body: "Pick a need, choose how many meals, and confirm in three taps." },
+  { icon: HandHeart, title: "Donors fund meals", body: "Pick a need, choose how many meals, and give iftar in under a minute — no account needed." },
   { icon: Soup, title: "Restaurant cooks and delivers", body: "A partner kitchen prepares the meals and delivers them before Maghrib." },
 ];
 

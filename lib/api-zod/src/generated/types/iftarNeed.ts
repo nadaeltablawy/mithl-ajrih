@@ -9,6 +9,8 @@ import type { IftarNeedStatus } from './iftarNeedStatus';
 
 export interface IftarNeed {
   id: number;
+  referenceCode: string;
+  isVisitorDemo: boolean;
   charityName: string;
   neighborhood: string;
   description: string;

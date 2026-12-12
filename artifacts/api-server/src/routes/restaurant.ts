@@ -17,7 +17,7 @@ import {
   MarkDeliveredBody,
   MarkDeliveredResponse,
 } from "@workspace/api-zod";
-import { requireRole, toPublicAccount } from "../lib/auth";
+import { getVisitorId, requireRole, toPublicAccount } from "../lib/auth";
 import {
   ACTIVE_CAPACITY_STATUSES,
   fetchKitchenWithMeals,
@@ -25,7 +25,7 @@ import {
   fetchRestaurantOrdersForDate,
   syncExpiredCutoffs,
 } from "../lib/needs";
-import { cairoDate, seedToday } from "../lib/seed";
+import { cairoDate, DEMO_RESTAURANT_EMAIL, seedToday } from "../lib/seed";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 
 const router: IRouter = Router();
@@ -39,9 +39,11 @@ router.get("/restaurant/dashboard", async (req, res): Promise<void> => {
   if (!account || !account.restaurantId) return;
   const date = cairoDate();
   await syncExpiredCutoffs(date);
+  const visitorId = getVisitorId(req);
+  const isDemoRestaurant = account.email === DEMO_RESTAURANT_EMAIL;
   const [kitchen, orders] = await Promise.all([
-    fetchKitchenWithMeals(account.restaurantId, date),
-    fetchRestaurantOrdersForDate(account.restaurantId, date),
+    fetchKitchenWithMeals(account.restaurantId, date, visitorId),
+    fetchRestaurantOrdersForDate(account.restaurantId, date, visitorId, isDemoRestaurant),
   ]);
   if (!kitchen) {
     res.status(404).json({ error: "Kitchen profile not found." });
@@ -122,6 +124,7 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
       `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1
+         AND demo_visitor_id IS NULL
          AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
          AND status = ANY($3::text[])`,
       [account.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
@@ -183,7 +186,7 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
 
     await client.query("COMMIT");
 
-    const kitchen = await fetchKitchenWithMeals(account.restaurantId, date);
+    const kitchen = await fetchKitchenWithMeals(account.restaurantId, date, getVisitorId(req));
     res.json(UpdateKitchenResponse.parse(kitchen));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -232,7 +235,7 @@ router.post("/restaurant/orders/:id/accept", async (req, res): Promise<void> => 
     );
     await client.query("COMMIT");
 
-    const updated = await fetchNeedById(order.id);
+    const updated = await fetchNeedById(order.id, getVisitorId(req));
     res.json(AcceptOrderResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -287,7 +290,7 @@ router.post("/restaurant/orders/:id/decline", async (req, res): Promise<void> =>
     );
     await client.query("COMMIT");
 
-    const updated = await fetchNeedById(order.id);
+    const updated = await fetchNeedById(order.id, getVisitorId(req));
     res.json(DeclineOrderResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -341,7 +344,7 @@ router.post("/restaurant/orders/:id/close-funding", async (req, res): Promise<vo
     );
     await client.query("COMMIT");
 
-    const updated = await fetchNeedById(order.id);
+    const updated = await fetchNeedById(order.id, getVisitorId(req));
     res.json(CloseFundingEarlyResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -400,7 +403,7 @@ router.post("/restaurant/orders/:id/cook", async (req, res): Promise<void> => {
     );
     await client.query("COMMIT");
 
-    const updated = await fetchNeedById(order.id);
+    const updated = await fetchNeedById(order.id, getVisitorId(req));
     res.json(StartCookingResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");
@@ -491,7 +494,7 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
     );
     await client.query("COMMIT");
 
-    const updated = await fetchNeedById(order.id);
+    const updated = await fetchNeedById(order.id, getVisitorId(req));
     res.json(MarkDeliveredResponse.parse(updated));
   } catch (err) {
     await client.query("ROLLBACK");

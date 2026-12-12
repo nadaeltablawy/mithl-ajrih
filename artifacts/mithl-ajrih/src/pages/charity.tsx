@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "wouter";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MapPin, Clock, ChefHat, CheckCheck, ArrowUpRight, Soup, Plus, Sparkles, Hourglass, ListChecks } from "lucide-react";
 import {
   useGetCharityDashboard, getGetCharityDashboardQueryKey, useListAvailableRestaurants, getListAvailableRestaurantsQueryKey,
-  getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, cancelNeed, type IftarNeed, type Kitchen,
+  getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, cancelNeed, signOut, type IftarNeed, type Kitchen,
 } from "@workspace/api-client-react";
 import { RoleGate, SpaceBanner, SpaceTag, Tabs, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, Skel } from "@/components/portal";
 import { StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { Reflection } from "@/components/reflection";
 import { egp, errorMessage, errorStatus, mealPriceUnitLabel } from "@/lib/app";
+import { useSessionSwap } from "@/lib/session";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 export default function CharityPage() {
@@ -22,9 +23,20 @@ type DashData = { needs: IftarNeed[] };
 
 function Dashboard() {
   const qc = useQueryClient();
+  const search = useSearch();
+  const focusId = Number(new URLSearchParams(search).get("focus") || 0) || null;
+  const scrolledFocus = useRef(false);
   const [tab, setTab] = useState<"needs" | "post">("needs");
   const dash = useGetCharityDashboard({ query: { queryKey: getGetCharityDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
+  useEffect(() => {
+    if (!focusId || scrolledFocus.current || !dash.data) return;
+    const el = document.querySelector(`[data-testid="card-my-need-${focusId}"]`);
+    if (el) {
+      scrolledFocus.current = true;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [focusId, tab, dash.data]);
   if (dash.isLoading) return <DashboardSkeleton />;
   if (dash.isError || !dash.data) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message={errorMessage(dash.error)} onRetry={() => dash.refetch()} /></div>;
   const { account, needs } = dash.data;
@@ -62,7 +74,7 @@ function Dashboard() {
                 <p className="mt-1 text-sm text-muted-foreground">Post today's iftar need. Once a kitchen accepts, donors start funding.</p>
                 <GoldButton onClick={() => setTab("post")} className="mt-5" data-testid="button-empty-post"><Plus className="h-4 w-4" /> Post a need</GoldButton>
               </div>
-            ) : needs.map((n, i) => <NeedRow key={n.id} need={n} index={i} />)}
+            ) : needs.map((n, i) => <NeedRow key={n.id} need={n} index={i} focused={focusId === n.id} />)}
           </section>
         )}
       </div>
@@ -70,8 +82,10 @@ function Dashboard() {
   );
 }
 
-function NeedRow({ need, index }: { need: IftarNeed; index: number }) {
+function NeedRow({ need, index, focused }: { need: IftarNeed; index: number; focused?: boolean }) {
   const qc = useQueryClient();
+  const [, navigate] = useLocation();
+  const swap = useSessionSwap();
   const [busy, setBusy] = useState("");
   const [askCancel, setAskCancel] = useState(false);
   const [err, setErr] = useState("");
@@ -81,13 +95,31 @@ function NeedRow({ need, index }: { need: IftarNeed; index: number }) {
     try { patch(await fn()); qc.invalidateQueries({ queryKey: getListNeedsQueryKey() }); qc.invalidateQueries({ queryKey: getListAvailableRestaurantsQueryKey() }); setAskCancel(false); }
     catch (e) { setErr(errorMessage(e)); qc.invalidateQueries({ queryKey: getGetCharityDashboardQueryKey() }); } finally { setBusy(""); }
   };
+  const openDonorTimeline = async () => {
+    if (busy || !need.trackingToken) return;
+    setBusy("timeline");
+    try { await signOut(); } catch { /* still navigate */ }
+    swap(null);
+    setBusy("");
+    navigate("/track/" + need.trackingToken);
+  };
   const canCancel = need.status === "awaiting restaurant" || (need.status === "open" && need.mealsFunded === 0);
   const inactive = need.status === "declined" || need.status === "cancelled" || need.status === "not funded";
   return (
-    <article className={"rise rounded-[24px] border bg-card p-5 shadow-[var(--shadow)] " + (inactive ? "border-[#C9A227]/15 opacity-75" : "border-[#C9A227]/30")} style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-my-need-" + need.id}>
+    <article className={"rise rounded-[24px] border bg-card p-5 shadow-[var(--shadow)] " + (focused || need.isVisitorDemo ? "border-2 border-[#C9A227] shadow-[var(--shadow-md)]" : inactive ? "border-[#C9A227]/15 opacity-75" : "border-[#C9A227]/30")} style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-my-need-" + need.id}>
+      {need.isVisitorDemo && (
+        <div className="mb-2.5">
+          <span data-testid={"badge-visitor-demo-" + need.id} className="inline-flex items-center gap-1.5 rounded-full bg-[#C9A227] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F1B2D]">
+            <Sparkles className="h-3 w-3" /> Your demo request {need.referenceCode}
+          </span>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-semibold">{need.mealName}</p>
+          <p className="font-semibold">
+            {need.mealName}
+            {!need.isVisitorDemo && <span className="ml-2 text-xs font-medium tabular-nums text-muted-foreground" data-testid={"text-ref-" + need.id}>{need.referenceCode}</span>}
+          </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground"><ChefHat className="h-3.5 w-3.5 text-[#9A7B14]" />{need.restaurantName} · {egp(need.pricePerMeal)} / {mealPriceUnitLabel(need.mealName)} · {egp(need.pricePerMeal * need.mealsTarget)} total</p>
         </div>
         <StagePill need={need} />
@@ -107,7 +139,7 @@ function NeedRow({ need, index }: { need: IftarNeed; index: number }) {
       </a>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         {need.trackingToken ? <Link href={"/track/" + need.trackingToken} data-testid={"link-track-" + need.id} className="inline-flex items-center gap-1 text-sm font-semibold text-[#8A6C0E] hover:underline">Public timeline <ArrowUpRight className="h-3.5 w-3.5" /></Link> : <span />}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canCancel && !askCancel && <GhostButton onClick={() => setAskCancel(true)} className="px-5 py-2.5" data-testid={"button-cancel-" + need.id}>Cancel need</GhostButton>}
           {canCancel && askCancel && (
             <>
@@ -118,7 +150,16 @@ function NeedRow({ need, index }: { need: IftarNeed; index: number }) {
           {need.status === "delivered" && !need.receivedAt && (
             <GoldButton onClick={() => run("confirm", () => confirmReceived(need.id))} disabled={!!busy} className="px-5 py-2.5" data-testid={"button-confirm-" + need.id}>{busy === "confirm" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCheck className="h-4 w-4" />} Confirm received</GoldButton>
           )}
-          {need.receivedAt && <span className="text-sm font-semibold text-[#8A6C0E]">Received. <span dir="rtl" lang="ar" className="font-amiri">الحمد لله</span></span>}
+          {need.receivedAt && (
+            <>
+              <span className="text-sm font-semibold text-[#8A6C0E]">Received. <span dir="rtl" lang="ar" className="font-amiri">الحمد لله</span></span>
+              {need.trackingToken && (
+                <GoldButton type="button" onClick={openDonorTimeline} disabled={!!busy} className="px-5 py-2.5" data-testid={"button-see-timeline-" + need.id}>
+                  {busy === "timeline" && <Loader2 className="h-4 w-4 animate-spin" />} See the donor's timeline →
+                </GoldButton>
+              )}
+            </>
+          )}
         </div>
       </div>
       {err && <div className="mt-3"><ErrorNote message={err} /></div>}

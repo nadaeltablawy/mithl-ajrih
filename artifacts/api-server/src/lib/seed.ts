@@ -42,6 +42,7 @@ async function getCapacity(
     `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
      FROM iftar_needs
      WHERE restaurant_id = $1
+       AND demo_visitor_id IS NULL
        AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
        AND status = ANY($3::text[])
        AND ($4::int IS NULL OR id <> $4)`,
@@ -228,6 +229,18 @@ async function runSeedToday(): Promise<void> {
       [date],
     );
 
+    // Clean up expired per-visitor demo requests older than 24 hours.
+    const staleVisitorNeeds = await client.query(
+      `SELECT id FROM iftar_needs
+       WHERE demo_mode = true AND demo_visitor_id IS NOT NULL
+         AND created_at < NOW() - INTERVAL '24 hours'`,
+    );
+    if (staleVisitorNeeds.rowCount) {
+      const staleIds = staleVisitorNeeds.rows.map((row: { id: number }) => Number(row.id));
+      await client.query(`DELETE FROM donations WHERE need_id = ANY($1::int[])`, [staleIds]);
+      await client.query(`DELETE FROM iftar_needs WHERE id = ANY($1::int[])`, [staleIds]);
+    }
+
     const seedState = await client.query(
       `SELECT reset_date::text AS "resetDate" FROM demo_seed_state WHERE id = 1 FOR UPDATE`,
     );
@@ -235,13 +248,13 @@ async function runSeedToday(): Promise<void> {
     if (dailyReset) {
       const photoTemplate = await client.query(
         `SELECT id FROM iftar_needs
-         WHERE demo_mode = true AND photo_object_path IS NOT NULL
+         WHERE demo_mode = true AND demo_visitor_id IS NULL AND photo_object_path IS NOT NULL
          ORDER BY (status = 'delivered') DESC, delivered_at DESC NULLS LAST, id DESC
          LIMIT 1`,
       );
       const keepPhotoNeedId = photoTemplate.rowCount ? Number(photoTemplate.rows[0].id) : null;
       const demoNeedIds = await client.query(
-        `SELECT id FROM iftar_needs WHERE demo_mode = true`,
+        `SELECT id FROM iftar_needs WHERE demo_mode = true AND demo_visitor_id IS NULL`,
       );
       const ids = demoNeedIds.rows.map((row: { id: number }) => Number(row.id));
       if (ids.length) {
@@ -249,7 +262,7 @@ async function runSeedToday(): Promise<void> {
       }
       await client.query(
         `DELETE FROM iftar_needs
-         WHERE demo_mode = true AND ($1::int IS NULL OR id <> $1)`,
+         WHERE demo_mode = true AND demo_visitor_id IS NULL AND ($1::int IS NULL OR id <> $1)`,
         [keepPhotoNeedId],
       );
       if (keepPhotoNeedId != null) {
@@ -281,7 +294,7 @@ async function runSeedToday(): Promise<void> {
 
     const existingNeeds = await client.query(
       `SELECT id FROM iftar_needs
-       WHERE demo_mode = true
+       WHERE demo_mode = true AND demo_visitor_id IS NULL
          AND date BETWEEN $1::date AND $1::date + 14
        LIMIT 1`,
       [date],
@@ -408,7 +421,7 @@ async function runSeedToday(): Promise<void> {
       `SELECT id, date::text AS date, charity_id, restaurant_id, meal_option_id,
          delivery_place, meals_target, meals_funded
        FROM iftar_needs
-       WHERE demo_mode = true AND status = 'open' AND date BETWEEN $1::date AND $1::date + 14
+       WHERE demo_mode = true AND demo_visitor_id IS NULL AND status = 'open' AND date BETWEEN $1::date AND $1::date + 14
        ORDER BY date, charity_id, restaurant_id, meal_option_id, delivery_place, meals_funded DESC, id`,
       [date],
     );
@@ -437,35 +450,35 @@ async function runSeedToday(): Promise<void> {
       }
     }
 
-    // Keep exactly one demo request awaiting Bait El Ful; retire duplicate pending copies.
+    // Keep exactly one shared demo request awaiting Bait El Ful; retire duplicate pending copies.
     const baitAwaiting = await client.query(
       `SELECT id FROM iftar_needs
-       WHERE demo_mode = true AND restaurant_id = $1 AND status = 'awaiting restaurant'
+       WHERE demo_mode = true AND demo_visitor_id IS NULL AND restaurant_id = $1 AND status = 'awaiting restaurant'
        ORDER BY (charity_id = $2) DESC, date DESC, id DESC`,
       [restaurantIds[0], charityIds[0]],
     );
     for (const duplicate of baitAwaiting.rows.slice(1)) {
       await client.query(
         `UPDATE iftar_needs SET status = 'cancelled'
-         WHERE id = $1 AND status = 'awaiting restaurant' AND demo_mode = true`,
+         WHERE id = $1 AND status = 'awaiting restaurant' AND demo_mode = true AND demo_visitor_id IS NULL`,
         [duplicate.id],
       );
     }
     if (baitAwaiting.rowCount) {
       await client.query(
         `UPDATE iftar_needs SET note = 'Demo request — accept this to begin the judges'' journey'
-         WHERE id = $1 AND demo_mode = true AND status = 'awaiting restaurant'`,
+         WHERE id = $1 AND demo_mode = true AND demo_visitor_id IS NULL AND status = 'awaiting restaurant'`,
         [baitAwaiting.rows[0].id],
       );
     }
 
-    // Reconcile legacy demo overbooking by closing only demo Open requests. Funded portions stay cookable.
+    // Reconcile legacy demo overbooking by closing only shared demo Open requests. Funded portions stay cookable.
     const overbookedDates = await client.query(
       `SELECT n.restaurant_id AS "restaurantId", n.date::text AS date,
          r.daily_capacity AS capacity,
          SUM(COALESCE(n.meals_to_cook, n.meals_target))::int AS booked
        FROM iftar_needs n JOIN restaurants r ON r.id = n.restaurant_id
-       WHERE n.date BETWEEN $1 AND $2 AND n.status = ANY($3::text[])
+       WHERE n.demo_visitor_id IS NULL AND n.date BETWEEN $1 AND $2 AND n.status = ANY($3::text[])
        GROUP BY n.restaurant_id, n.date, r.daily_capacity
         HAVING SUM(COALESCE(n.meals_to_cook, n.meals_target)) > r.daily_capacity`,
       [date, nextCairoDate(date), ACTIVE_CAPACITY_STATUSES],
@@ -475,7 +488,7 @@ async function runSeedToday(): Promise<void> {
       const open = await client.query(
         `SELECT id, meals_target AS target, meals_funded AS funded, feeds
          FROM iftar_needs
-         WHERE demo_mode = true AND restaurant_id = $1 AND date = $2 AND status = 'open'
+         WHERE demo_mode = true AND demo_visitor_id IS NULL AND restaurant_id = $1 AND date = $2 AND status = 'open'
          ORDER BY (meals_funded = 0) DESC, meals_target - meals_funded DESC, id DESC`,
         [day.restaurantId, day.date],
       );
@@ -524,6 +537,7 @@ async function runSeedToday(): Promise<void> {
     // Roll only active demo requests whose cutoff has arrived; leave completed statuses and donations untouched.
     const expiringDemo = await client.query(
       `SELECT id, restaurant_id AS "restaurantId", meals_target AS target, feeds,
+         demo_visitor_id AS "demoVisitorId",
          date::text AS date, delivery_time_hhmm AS time
        FROM iftar_needs
        WHERE demo_mode = true AND status IN ('open', 'awaiting restaurant')`,
@@ -531,8 +545,10 @@ async function runSeedToday(): Promise<void> {
     for (const row of expiringDemo.rows) {
       if (demoMinutesUntilDelivery(String(row.date), String(row.time)) > 120) continue;
       const schedule = addCairoMinutes(240);
-      const booking = await getCapacity(client, Number(row.restaurantId), date, Number(row.id));
-      if (booking.remaining < Number(row.target)) continue;
+      if (!row.demoVisitorId) {
+        const booking = await getCapacity(client, Number(row.restaurantId), date, Number(row.id));
+        if (booking.remaining < Number(row.target)) continue;
+      }
       await client.query(
         `UPDATE iftar_needs SET date = $1, delivery_time_hhmm = $2,
            delivery_time = $3, funding_closed_at = NULL
@@ -544,7 +560,7 @@ async function runSeedToday(): Promise<void> {
     // Ensure Al-Noor + Bait El Ful always has its Open partly funded need on demand (including right after deploy).
     const alNoorOpen = await client.query(
       `SELECT id FROM iftar_needs
-       WHERE demo_mode = true AND charity_id = $1 AND restaurant_id = $2 AND date = $3
+       WHERE demo_mode = true AND demo_visitor_id IS NULL AND charity_id = $1 AND restaurant_id = $2 AND date = $3
          AND (
            (status = 'open' AND meals_funded > 0 AND meals_funded < meals_target)
            OR delivery_place = 'Shubra community courtyard'
@@ -584,7 +600,7 @@ async function runSeedToday(): Promise<void> {
     // Ensure Al-Noor + Bait El Ful always has a Delivered demo need with photo proof on demand.
     const alNoorDelivered = await client.query(
       `SELECT id, photo_object_path AS "photoObjectPath" FROM iftar_needs
-       WHERE demo_mode = true AND charity_id = $1 AND restaurant_id = $2
+       WHERE demo_mode = true AND demo_visitor_id IS NULL AND charity_id = $1 AND restaurant_id = $2
          AND status = 'delivered' AND date = $3
        ORDER BY (photo_object_path IS NOT NULL) DESC, id DESC
        LIMIT 1`,
@@ -635,7 +651,7 @@ async function runSeedToday(): Promise<void> {
     ];
     const activeOpen = await client.query(
       `SELECT id, charity_id AS charity, meal_option_id AS meal, restaurant_id AS restaurant, delivery_place AS place
-       FROM iftar_needs WHERE demo_mode = true AND status = 'open'
+       FROM iftar_needs WHERE demo_mode = true AND demo_visitor_id IS NULL AND status = 'open'
          AND meals_funded < meals_target AND date BETWEEN $1::date AND $1::date + 14
        ORDER BY meals_funded DESC, id`,
       [date],
@@ -692,16 +708,16 @@ async function runSeedToday(): Promise<void> {
       activeOpen.rows.push({ charity: charityId, meal: mealOptionId, restaurant: restaurantId, place: slot.place });
     }
 
-    // Create one Al-Noor/Bait El Ful request only when its meal capacity allows it.
+    // Create one shared Al-Noor/Bait El Ful request only when its meal capacity allows it.
     const finalAwaiting = await client.query(
       `SELECT id FROM iftar_needs
-       WHERE demo_mode = true AND restaurant_id = $1 AND status = 'awaiting restaurant'
+       WHERE demo_mode = true AND demo_visitor_id IS NULL AND restaurant_id = $1 AND status = 'awaiting restaurant'
        ORDER BY (charity_id = $2) DESC, date DESC, id DESC LIMIT 1`,
       [restaurantIds[0], charityIds[0]],
     );
     const journeyRequest = await client.query(
       `SELECT id FROM iftar_needs
-       WHERE demo_mode = true AND charity_id = $1 AND restaurant_id = $2
+       WHERE demo_mode = true AND demo_visitor_id IS NULL AND charity_id = $1 AND restaurant_id = $2
          AND note = 'Demo request — accept this to begin the judges'' journey'
          AND date BETWEEN $3::date AND $3::date + 14
        LIMIT 1`,
@@ -782,6 +798,104 @@ async function runSeedToday(): Promise<void> {
     }
 
     await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Ensures the given browser visitor has an active personal demo request
+ * (Al-Noor Community Kitchen -> Bait El Ful, 10 Family iftar trays = 30 people).
+ * Reuses an in-progress personal request if one exists; creates a fresh
+ * "awaiting restaurant" request if none exists or the previous one finished.
+ */
+export async function ensureVisitorDemoRequest(visitorId: string): Promise<number | null> {
+  const date = cairoDate();
+  const schedule = addCairoMinutes(240);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`visitor-demo:${visitorId}`]);
+
+    const existing = await client.query(
+      `SELECT id, status, date::text AS date, delivery_time_hhmm AS time
+       FROM iftar_needs
+       WHERE demo_mode = true AND demo_visitor_id = $1
+         AND (
+           status IN ('awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking')
+           OR (status = 'delivered' AND received_at IS NULL)
+         )
+       ORDER BY id DESC
+       LIMIT 1`,
+      [visitorId],
+    );
+    if (existing.rowCount) {
+      const row = existing.rows[0];
+      if ((row.status === "awaiting restaurant" || row.status === "open") &&
+          demoMinutesUntilDelivery(String(row.date), String(row.time || "16:45")) <= 120) {
+        await client.query(
+          `UPDATE iftar_needs SET date = $1, delivery_time_hhmm = $2, delivery_time = $3, funding_closed_at = NULL
+           WHERE id = $4`,
+          [date, schedule.time, formatDemoDeliveryTime(schedule.date, schedule.time), row.id],
+        );
+      }
+      await client.query("COMMIT");
+      return Number(row.id);
+    }
+
+    const orgs = await client.query(
+      `SELECT
+         (SELECT id FROM charities WHERE name = 'Al-Noor Community Kitchen' LIMIT 1) AS "charityId",
+         (SELECT id FROM restaurants WHERE name = 'Bait El Ful' LIMIT 1) AS "restaurantId"`,
+    );
+    const charityId = orgs.rows[0]?.charityId ? Number(orgs.rows[0].charityId) : null;
+    const restaurantId = orgs.rows[0]?.restaurantId ? Number(orgs.rows[0].restaurantId) : null;
+    if (!charityId || !restaurantId) {
+      await client.query("COMMIT");
+      return null;
+    }
+
+    const mealRes = await client.query(
+      `SELECT id, name, description, price_per_meal AS price, feeds
+       FROM meal_options
+       WHERE restaurant_id = $1 AND active = true
+       ORDER BY (name = 'Family iftar tray') DESC, sort_order ASC, id ASC
+       LIMIT 1`,
+      [restaurantId],
+    );
+    if (!mealRes.rowCount) {
+      await client.query("COMMIT");
+      return null;
+    }
+    const meal = mealRes.rows[0];
+
+    const ins = await client.query(
+      `INSERT INTO iftar_needs (
+         charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
+         meals_target, meals_funded, feeds, price_per_meal, delivery_place, delivery_time,
+         delivery_time_hhmm, note, status, demo_mode, demo_visitor_id
+       ) VALUES ($1,$2,$3,$4,$5,$6,10,0,$7,$8,'Shubra community hall',$9,$10,$11,'awaiting restaurant',true,$12)
+       RETURNING id`,
+      [
+        charityId,
+        restaurantId,
+        Number(meal.id),
+        String(meal.name),
+        String(meal.description),
+        date,
+        Math.max(1, Number(meal.feeds ?? 1)),
+        Number(meal.price),
+        formatDemoDeliveryTime(schedule.date, schedule.time),
+        schedule.time,
+        "Demo request — accept this to begin the judges' journey",
+        visitorId,
+      ],
+    );
+    await client.query("COMMIT");
+    return Number(ins.rows[0].id);
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

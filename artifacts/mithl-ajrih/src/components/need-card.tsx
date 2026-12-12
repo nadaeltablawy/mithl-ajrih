@@ -1,7 +1,7 @@
 import { Link } from "wouter";
-import { MapPin, Clock, ChefHat, Check } from "lucide-react";
+import { MapPin, Clock, ChefHat, Check, Sparkles } from "lucide-react";
 import type { IftarNeed } from "@workspace/api-client-react";
-import { egp, peopleLabel } from "@/lib/app";
+import { egp, mealPriceUnitLabel, peopleLabel } from "@/lib/app";
 import { VerifiedBadge } from "./portal";
 
 const statusLabel: Record<string, string> = { open: "Open", "fully funded": "Fully funded", "ready to cook": "Ready to cook", cooking: "Cooking", delivered: "Delivered", "not funded": "Not funded" };
@@ -16,21 +16,30 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
   const left = Math.max(0, need.mealsTarget - need.mealsFunded) * need.feeds;
   return (
     <article data-testid={"card-need-" + need.id} style={{ animationDelay: index * 90 + "ms" }}
-      className={"rise group rounded-[26px] border bg-card p-5 sm:p-6 transition-all duration-300 " + (full ? "border-[#C9A227]/50 bg-[#FBF5E4]" : "border-[#C9A227]/25 shadow-[var(--shadow)] hover:-translate-y-1 hover:shadow-[var(--shadow-md)] hover:border-[#C9A227]/55")}>
+      className={"rise group rounded-[26px] border bg-card p-5 sm:p-6 transition-all duration-300 " + (need.isVisitorDemo ? "border-2 border-[#C9A227] shadow-[var(--shadow-md)]" : full ? "border-[#C9A227]/50 bg-[#FBF5E4]" : "border-[#C9A227]/25 shadow-[var(--shadow)] hover:-translate-y-1 hover:shadow-[var(--shadow-md)] hover:border-[#C9A227]/55")}>
+      {need.isVisitorDemo && (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span data-testid={"badge-visitor-demo-" + need.id} className="inline-flex items-center gap-1.5 rounded-full bg-[#C9A227] px-3 py-1 text-[11px] font-semibold text-[#0F1B2D]">
+            <Sparkles className="h-3 w-3" /> Your demo request {need.referenceCode}
+          </span>
+        </div>
+      )}
       <div className="flex items-start gap-4">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#0F1B2D] text-lg font-semibold text-[#C9A227]">{need.logoInitial}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
             <h3 className="font-semibold leading-snug" data-testid={"text-charity-" + need.id}>{need.charityName}</h3>
-            {need.status !== "open" && need.status !== "fully funded" && (
+            {need.status !== "open" && need.status !== "fully funded" ? (
               <span className="shrink-0 rounded-full bg-[#0F1B2D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#C9A227]">{statusLabel[need.status]}</span>
-            )}
+            ) : !need.isVisitorDemo ? (
+              <span data-testid={"text-ref-" + need.id} className="shrink-0 rounded-full bg-[#F3ECDD] px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">{need.referenceCode}</span>
+            ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2"><p className="text-sm text-muted-foreground">{need.neighborhood}</p>{need.verified && <VerifiedBadge verified small testId={"badge-verified-" + need.id} />}</div>
+          <div className="flex flex-wrap items-center gap-2"><p className="text-sm text-muted-foreground">{need.neighborhood}</p>{need.verified && <VerifiedBadge verified small testId={"badge-verified-" + need.id} />}{!need.isVisitorDemo && need.status !== "open" && need.status !== "fully funded" && <span data-testid={"text-ref-" + need.id} className="text-[11px] font-medium tabular-nums text-muted-foreground">{need.referenceCode}</span>}</div>
         </div>
       </div>
       <dl className="mt-5 grid gap-2.5 text-sm">
-        <div className="flex gap-2.5"><ChefHat className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd><span className="font-medium" data-testid={"text-meal-" + need.id}>{need.mealName}</span><span className="text-muted-foreground"> · {egp(need.pricePerMeal)} · {need.restaurantName}</span></dd></div>
+        <div className="flex gap-2.5"><ChefHat className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd><span className="font-medium" data-testid={"text-meal-" + need.id}>{need.mealName}</span><span className="text-muted-foreground"> · {egp(need.pricePerMeal)} / {mealPriceUnitLabel(need.mealName)} · {need.restaurantName}</span></dd></div>
         <div className="flex gap-2.5"><MapPin className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryPlace}</dd></div>
         <div className="flex gap-2.5"><Clock className="h-4 w-4 mt-0.5 text-[#9A7B14] shrink-0" /><dd>{need.deliveryTime}<span className="block text-xs text-muted-foreground" data-testid={"text-closes-" + need.id}>{need.fundingClosed ? "Funding closed" : need.demoMode ? `Funding closes ${need.fundingClosesAt}` : `Funding closes at ${need.fundingClosesAt}`}</span></dd></div>
       </dl>

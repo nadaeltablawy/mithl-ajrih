@@ -14,12 +14,13 @@ import {
   clearSession,
   createSession,
   deleteSessionRow,
+  ensureVisitorId,
   getSessionAccount,
   hashPassword,
   toPublicAccount,
   verifyPassword,
 } from "../lib/auth";
-import { DEMO_CHARITY_EMAIL, DEMO_RESTAURANT_EMAIL, seedToday } from "../lib/seed";
+import { DEMO_CHARITY_EMAIL, DEMO_RESTAURANT_EMAIL, ensureVisitorDemoRequest, seedToday } from "../lib/seed";
 
 const router: IRouter = Router();
 
@@ -179,6 +180,10 @@ router.post("/auth/demo", async (req, res): Promise<void> => {
   const row = result.rows[0];
   await deleteSessionRow(req);
   await createSession(res, row.id);
+  if (parsed.data.role === "restaurant") {
+    const visitorId = ensureVisitorId(req, res);
+    await ensureVisitorDemoRequest(visitorId);
+  }
   res.json(DemoSignInResponse.parse({
     id: row.id,
     role: row.role,

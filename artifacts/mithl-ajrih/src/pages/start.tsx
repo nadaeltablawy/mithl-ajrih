@@ -10,16 +10,16 @@ import { Star } from "@/components/crescent";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 const cards = [
-  { id: "donor", href: "/give", color: "#C9A227", ink: "#7A5F0C", Icon: Moon, tag: "Donor", title: "I want to give iftar", body: "Fund iftar meals in 3 taps. No sign-in." },
+  { id: "donor", href: "/give", color: "#C9A227", ink: "#7A5F0C", Icon: Moon, tag: "Donor", title: "I want to give iftar", body: "Give iftar in under a minute — no account needed." },
   { id: "charity", href: "/charity", color: "#2E7D74", ink: "#2E7D74", Icon: HomeIcon, tag: "Charity", title: "I'm a charity", body: "Post today's needs and track every delivery." },
   { id: "restaurant", href: "/restaurant", color: "#B5533C", ink: "#B5533C", Icon: UtensilsCrossed, tag: "Restaurant", title: "I'm a restaurant", body: "Accept orders, cook, and deliver with photo proof." },
 ];
 
 const steps = [
-  <>Restaurant → <b>"Try demo restaurant"</b> → Accept the new request.</>,
-  <>Donor → Give iftar → fund meals on that need.</>,
-  <>Restaurant → Start cooking → Mark delivered with a photo.</>,
-  <>Charity → <b>"Try demo charity"</b> → Confirm received. Then open <b>"Track this iftar"</b>.</>,
+  <>Open <b>Restaurant</b> → tap <b>"Try demo restaurant"</b> → <b>Accept</b> your personal demo request.</>,
+  <>Tap <b>"Continue as donor →"</b> → fund meals on that exact request.</>,
+  <>Tap <b>"Continue as restaurant →"</b> → <b>Start cooking</b> → <b>Mark delivered</b> with a photo.</>,
+  <>Tap <b>"Continue as charity →"</b> → <b>Confirm received</b> → tap <b>"See the donor's timeline →"</b>.</>,
 ];
 
 export default function Start() {
@@ -93,21 +93,43 @@ export default function Start() {
         <Star className="twinkle absolute left-[8%] bottom-16 z-[1] h-2 w-2 text-[#FAF6EE]/60 [animation-delay:1.4s]" aria-hidden="true" />
         <Star className="start-page-hero-star absolute right-[34%] top-[28%] z-[1] h-1.5 w-1.5 text-[#C9A227]/70" aria-hidden="true" />
         <Star className="start-page-hero-star absolute left-[42%] bottom-[18%] z-[1] h-1 w-1 text-[#FAF6EE]/55 [animation-delay:1.8s]" aria-hidden="true" />
-        <div className="relative z-[2] mx-auto max-w-5xl px-5 pt-14 pb-20 sm:pt-20 sm:pb-24">
+        <div className="relative z-[2] mx-auto max-w-5xl px-5 pt-8 pb-16 sm:pt-14 sm:pb-20">
           <p className="start-page-ramadan-chip rise" aria-label="Ramadan Kareem">
             <span lang="ar" dir="rtl" className="font-amiri">رمضان كريم</span>
             <span className="hero-chip-separator" aria-hidden="true">·</span>
             <span>Ramadan Kareem</span>
           </p>
-          <h1 className="rise mt-3 max-w-xl text-[34px] sm:text-5xl font-semibold leading-[1.1] tracking-tight">Give an iftar. Earn the same reward.</h1>
-          <p dir="rtl" lang="ar" className="rise font-amiri mt-6 text-xl sm:text-2xl leading-[2.05] text-right text-[#FAF6EE]/90" style={{ animationDelay: "140ms" }}>
+          <h1 className="rise mt-2.5 max-w-xl text-[30px] sm:text-5xl font-semibold leading-[1.1] tracking-tight">Give an iftar. Earn the same reward.</h1>
+          <p dir="rtl" lang="ar" className="rise font-amiri mt-4 text-lg sm:text-2xl leading-[1.95] text-right text-[#FAF6EE]/90" style={{ animationDelay: "140ms" }}>
             قال رسول الله ﷺ: «مَن فطَّر صائمًا كان له <span className="text-[#C9A227]">مثلُ أجرِه</span>، غيرَ أنَّه لا يَنقُصُ مِن أجرِ الصائمِ شيئًا»
           </p>
-          <p dir="rtl" lang="ar" className="font-amiri mt-1 text-sm leading-relaxed text-right text-[#FAF6EE]/60" data-testid="text-hadith-source">
+          <p className="rise mt-1 text-xs leading-relaxed text-[#FAF6EE]/70 sm:text-sm" data-testid="text-hadith-english">
+            "Whoever gives iftar to a fasting person will have the same reward as them, without reducing the fasting person's reward at all."
+          </p>
+          <p dir="rtl" lang="ar" className="font-amiri mt-0.5 text-xs sm:text-sm leading-relaxed text-right text-[#FAF6EE]/55" data-testid="text-hadith-source">
             رواه الترمذي وابن ماجه، وصححه ابن حبان
           </p>
-          <p className="rise mt-3 max-w-2xl text-xs leading-relaxed text-[#FAF6EE]/75 sm:text-sm" data-testid="text-start-explanation">
+          <p className="rise mt-3 max-w-2xl text-xs leading-relaxed text-[#FAF6EE]/80 sm:text-sm" data-testid="text-start-explanation">
             Fund cooked iftar meals for fasting people in Cairo. Local charities ask, nearby restaurants cook, and you see the photo when it's delivered.
+          </p>
+          <div className="rise mt-5 flex flex-wrap items-center gap-3" style={{ animationDelay: "200ms" }}>
+            <Link
+              href="/give"
+              data-testid="button-hero-give"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#C9A227] px-6 py-3 text-sm font-semibold text-[#0F1B2D] shadow-[0_8px_24px_-12px_rgba(201,162,39,.8)] transition-all duration-200 hover:bg-[#D4AF3A] hover:-translate-y-0.5"
+            >
+              Give iftar now <ArrowRight className="h-4 w-4" />
+            </Link>
+            <a
+              href="#how-it-works"
+              data-testid="button-hero-how-it-works"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#FAF6EE]/35 px-5 py-3 text-sm font-semibold text-[#FAF6EE] transition-colors hover:bg-white/10"
+            >
+              See how it works
+            </a>
+          </div>
+          <p className="rise mt-2.5 text-xs text-[#FAF6EE]/65" data-testid="text-hero-price-hint">
+            From 85 EGP · No account needed
           </p>
         </div>
       </section>
@@ -116,8 +138,8 @@ export default function Start() {
         <div className="grid grid-cols-3 rounded-[26px] border border-[#C9A227]/35 bg-card shadow-[var(--shadow-md)] divide-x divide-[#C9A227]/20">
           {[
             { k: "meals", label: "People fed today", v: summary.data?.peopleFed },
-            { k: "donors", label: "People who gave", v: summary.data?.donorsCount },
-            { k: "needs", label: "Needs fully funded", v: summary.data?.fullyFundedNeeds },
+            { k: "donors", label: "Donors today", v: summary.data?.donorsCount },
+            { k: "needs", label: "Iftar requests fully funded", v: summary.data?.fullyFundedNeeds },
           ].map((s) => (
             <div key={s.k} className="px-3 py-5 sm:px-6 sm:py-6 text-center sm:text-left">
               <p className="text-2xl sm:text-3xl font-semibold tabular-nums text-[#0F1B2D]" data-testid={"text-summary-" + s.k}>
@@ -133,7 +155,7 @@ export default function Start() {
         Demo mode: times adjust so you can try the full journey anytime.
       </p>
 
-      <section className="mx-auto max-w-5xl px-5 pt-10 sm:pt-12" aria-labelledby="how-it-works-title">
+      <section id="how-it-works" className="mx-auto max-w-5xl scroll-mt-20 px-5 pt-10 sm:pt-12" aria-labelledby="how-it-works-title">
         <h2 id="how-it-works-title" className="text-xl font-semibold tracking-tight sm:text-2xl">How it works</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <article className="rounded-[22px] border border-[#2E7D74]/25 bg-card p-4 sm:p-5" data-testid="card-how-charity-asks">
@@ -152,7 +174,7 @@ export default function Start() {
               </span>
               <h3 className="font-semibold text-[#8A6C0E]">2 · You fund meals</h3>
             </div>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">3 taps, from 85 EGP a meal. No sign-in.</p>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Give iftar in under a minute — from 85 EGP a meal, no account needed.</p>
           </article>
           <article className="rounded-[22px] border border-[#B5533C]/25 bg-card p-4 sm:p-5" data-testid="card-how-restaurant-delivers">
             <div className="flex items-center gap-3">

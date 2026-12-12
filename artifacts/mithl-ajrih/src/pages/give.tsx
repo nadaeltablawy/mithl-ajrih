@@ -5,7 +5,7 @@ import { ArrowLeft, Check, ShieldCheck, Loader2, MapPin, Clock } from "lucide-re
 import { useListNeeds, getListNeedsQueryKey, getGetSummaryQueryKey, useCreateDonation } from "@workspace/api-client-react";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { Reflection } from "@/components/reflection";
-import { egp, errorMessage, errorStatus, mealUnitLabel, peopleLabel, saveReceipt } from "@/lib/app";
+import { egp, errorMessage, errorStatus, mealPriceUnitLabel, mealUnitLabel, peopleLabel, saveReceipt } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 const QUICK = [1, 5, 10, 25];
@@ -34,7 +34,7 @@ export default function Give() {
   const choose = (n: number) => {
     if (!Number.isFinite(n) || n < 1) { setMeals(1); setCapMsg(""); return; }
     const v = Math.floor(n);
-    if (v > remaining) { setMeals(remaining); setCapMsg("Only " + remaining + " meal" + (remaining === 1 ? "" : "s") + " left — you can complete this need!"); }
+    if (v > remaining) { setMeals(remaining); setCapMsg("Only " + remaining + " " + mealUnitLabel(need?.mealName || "meal", remaining) + " left — you can complete this need!"); }
     else { setMeals(v); setCapMsg(""); }
   };
 
@@ -95,14 +95,17 @@ export default function Give() {
       </button>
 
       <div className="mt-6 rounded-[26px] night-sky p-5 text-[#FAF6EE] border border-[#C9A227]/30">
-        <div className="flex items-center gap-4">
-          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#C9A227] text-lg font-semibold text-[#0F1B2D]">{need.logoInitial}</span>
-          <div className="min-w-0">
-            <p className="font-semibold" data-testid="text-give-charity">{need.charityName}</p>
-            <p className="text-sm text-[#FAF6EE]/60">{need.neighborhood}</p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-4 min-w-0">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#C9A227] text-lg font-semibold text-[#0F1B2D]">{need.logoInitial}</span>
+            <div className="min-w-0">
+              <p className="font-semibold" data-testid="text-give-charity">{need.charityName}</p>
+              <p className="text-sm text-[#FAF6EE]/60">{need.neighborhood}</p>
+            </div>
           </div>
+          <span className="shrink-0 rounded-full border border-[#C9A227]/45 bg-[#C9A227]/15 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#C9A227]" data-testid="text-give-ref">{need.referenceCode}</span>
         </div>
-        <p className="mt-4 text-sm font-medium text-[#C9A227]" data-testid="text-give-meal">{need.mealName} · {egp(need.pricePerMeal)} · {need.restaurantName}</p>
+        <p className="mt-4 text-sm font-medium text-[#C9A227]" data-testid="text-give-meal">{need.mealName} · {egp(need.pricePerMeal)} / {mealPriceUnitLabel(need.mealName)} · {need.restaurantName}</p>
         {need.mealDescription && <p className="mt-1 text-xs text-[#FAF6EE]/60">{need.mealDescription}</p>}
         <div className="mt-3 grid gap-1.5 text-xs text-[#FAF6EE]/70">
           <p className="flex gap-2"><MapPin className="h-3.5 w-3.5 text-[#C9A227]" />{need.deliveryPlace}</p>
@@ -131,7 +134,7 @@ export default function Give() {
           <div>
             <h1 className="text-xl font-semibold">How many {mealUnitLabel(need.mealName, 2)}?</h1>
             <p className="mt-1 text-sm text-muted-foreground">{egp(need.pricePerMeal)} per {mealUnitLabel(need.mealName, 1)} · {remaining} {mealUnitLabel(need.mealName, remaining)} left today</p>
-            <p className="mt-1 text-xs text-muted-foreground">Each option feeds {need.feeds}; this gift reaches {peopleLabel(meals * need.feeds)}.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Each {mealUnitLabel(need.mealName, 1)} feeds {need.feeds} {need.feeds === 1 ? "person" : "people"}; this gift reaches {peopleLabel(meals * need.feeds)}.</p>
             <div className="mt-6 grid grid-cols-4 gap-2.5">
               {QUICK.map((q) => {
                 const active = meals === q && custom === "";

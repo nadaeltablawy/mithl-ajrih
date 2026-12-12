@@ -124,6 +124,8 @@ export const GetCharityDashboardResponse = zod.object({
 }),
   "needs": zod.array(zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -192,6 +194,8 @@ export const postNeedResponseFeedsMin = 1;
 
 export const PostNeedResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -243,6 +247,8 @@ export const cancelNeedResponseFeedsMin = 1;
 
 export const CancelNeedResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -294,6 +300,8 @@ export const confirmReceivedResponseFeedsMin = 1;
 
 export const ConfirmReceivedResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -391,6 +399,8 @@ export const GetRestaurantDashboardResponse = zod.object({
 }),
   "orders": zod.array(zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -502,6 +512,8 @@ export const acceptOrderResponseFeedsMin = 1;
 
 export const AcceptOrderResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -561,6 +573,8 @@ export const declineOrderResponseFeedsMin = 1;
 
 export const DeclineOrderResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -612,6 +626,8 @@ export const closeFundingEarlyResponseFeedsMin = 1;
 
 export const CloseFundingEarlyResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -663,6 +679,8 @@ export const startCookingResponseFeedsMin = 1;
 
 export const StartCookingResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -723,6 +741,8 @@ export const markDeliveredResponseFeedsMin = 1;
 
 export const MarkDeliveredResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -794,6 +814,8 @@ export const trackIftarResponseFeedsMin = 1;
 
 export const TrackIftarResponse = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -840,6 +862,8 @@ export const listNeedsResponseFeedsMin = 1;
 
 export const ListNeedsResponseItem = zod.object({
   "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
   "charityName": zod.string(),
   "neighborhood": zod.string(),
   "description": zod.string(),
@@ -920,6 +944,8 @@ export const createDonationResponseFeedsMin = 1;
 export const CreateDonationResponse = zod.object({
   "id": zod.int(),
   "needId": zod.int(),
+  "referenceCode": zod.string(),
+  "demoMode": zod.boolean(),
   "meals": zod.int(),
   "amount": zod.int(),
   "anonymous": zod.boolean(),

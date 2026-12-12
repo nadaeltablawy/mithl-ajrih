@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, MapPin, Clock, Flame, Camera, ArrowUpRight, ClipboardList, Save, Check, X, Inbox, Lock } from "lucide-react";
+import { Loader2, MapPin, Clock, Flame, Camera, ArrowUpRight, ClipboardList, Save, Check, X, Inbox, Lock, Sparkles } from "lucide-react";
 import {
   useGetRestaurantDashboard, getGetRestaurantDashboardQueryKey, getGetAccountQueryKey, getListAvailableRestaurantsQueryKey, getListNeedsQueryKey,
-  updateKitchen, acceptOrder, declineOrder, closeFundingEarly, startCooking, markDelivered, requestUploadUrl,
+  updateKitchen, acceptOrder, declineOrder, closeFundingEarly, startCooking, markDelivered, requestUploadUrl, signOut, demoSignIn,
   type IftarNeed, type Kitchen, type UploadInputContentType,
 } from "@workspace/api-client-react";
 import { RoleGate, SpaceBanner, SpaceTag, Tabs, Field, TextInput, ErrorNote, DashboardSkeleton } from "@/components/portal";
 import { StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { MenuEditor, blankMeal, draftFrom, toInputs, type MealDraft } from "@/components/menu-editor";
-import { errorMessage, errorStatus, mealUnitLabel, peopleLabel } from "@/lib/app";
+import { egp, errorMessage, errorStatus, mealPriceUnitLabel, mealUnitLabel, peopleLabel } from "@/lib/app";
+import { useSessionSwap } from "@/lib/session";
 import { usePageMeta } from "@/hooks/use-page-meta";
 
 export default function RestaurantPage() {
@@ -25,16 +26,63 @@ type RTab = "requests" | "orders" | "kitchen";
 
 function Dashboard() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<RTab>("orders");
+  const [, navigate] = useLocation();
+  const search = useSearch();
+  const swap = useSessionSwap();
+  const params = new URLSearchParams(search);
+  const requestedTab = params.get("tab") as RTab | null;
+  const focusId = Number(params.get("focus") || 0) || null;
+  const [tab, setTab] = useState<RTab>(requestedTab === "orders" || requestedTab === "requests" || requestedTab === "kitchen" ? requestedTab : "orders");
+  const [acceptedBanner, setAcceptedBanner] = useState<IftarNeed | null>(null);
+  const [deliveredBanner, setDeliveredBanner] = useState<IftarNeed | null>(null);
+  const [switchingRole, setSwitchingRole] = useState(false);
   const inited = useRef(false);
+  const scrolledFocus = useRef(false);
   const dash = useGetRestaurantDashboard({ query: { queryKey: getGetRestaurantDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
   const reqCount = dash.data?.orders.filter((o) => o.status === "awaiting restaurant").length;
   useEffect(() => {
     if (inited.current || reqCount == null) return;
     inited.current = true;
-    setTab(reqCount > 0 ? "requests" : "orders");
-  }, [reqCount]);
+    if (requestedTab === "orders" || requestedTab === "requests" || requestedTab === "kitchen") {
+      setTab(requestedTab);
+    } else if (focusId && dash.data?.orders.some((o) => o.id === focusId && o.status !== "awaiting restaurant")) {
+      setTab("orders");
+    } else {
+      setTab(reqCount > 0 ? "requests" : "orders");
+    }
+  }, [reqCount, requestedTab, focusId, dash.data]);
+
+  useEffect(() => {
+    if (!focusId || scrolledFocus.current || !dash.data) return;
+    const el = document.querySelector(`[data-testid="card-order-${focusId}"], [data-testid="card-request-${focusId}"]`);
+    if (el) {
+      scrolledFocus.current = true;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [focusId, tab, dash.data]);
+
+  const continueAsDonor = async (need: IftarNeed) => {
+    if (switchingRole) return;
+    setSwitchingRole(true);
+    try { await signOut(); } catch { /* still switch */ }
+    swap(null);
+    setSwitchingRole(false);
+    navigate("/give/" + need.id);
+  };
+
+  const continueAsCharity = async (need: IftarNeed) => {
+    if (switchingRole) return;
+    setSwitchingRole(true);
+    try {
+      const acc = await demoSignIn({ role: "charity" });
+      swap(acc);
+      navigate("/charity?focus=" + need.id);
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
+
   if (dash.isLoading) return <DashboardSkeleton />;
   if (dash.isError || !dash.data) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message={errorMessage(dash.error)} onRetry={() => dash.refetch()} /></div>;
   const { account, kitchen, orders } = dash.data;
@@ -50,6 +98,29 @@ function Dashboard() {
         <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-1000" style={{ width: pct + "%" }} /></div>
       </SpaceBanner>
       <div className="mx-auto max-w-3xl px-4 sm:px-5 py-8 space-y-6 min-w-0">
+        {acceptedBanner && (
+          <div className="rise rounded-[24px] border-2 border-[#C9A227] bg-[#FFFDF8] p-5 shadow-[var(--shadow-md)]" data-testid="panel-accepted-success">
+            <p className="font-semibold text-[#0F1B2D]">Accepted ✓ <span className="tabular-nums">{acceptedBanner.referenceCode}</span> is now live for donors</p>
+            <p className="mt-1 text-sm text-muted-foreground">{acceptedBanner.charityName} · {acceptedBanner.mealsTarget} {mealUnitLabel(acceptedBanner.mealName, acceptedBanner.mealsTarget)} ({peopleLabel(acceptedBanner.mealsTarget * acceptedBanner.feeds)})</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <GoldButton type="button" onClick={() => continueAsDonor(acceptedBanner)} disabled={switchingRole} data-testid="button-continue-donor">
+                {switchingRole && <Loader2 className="h-4 w-4 animate-spin" />} Continue as donor →
+              </GoldButton>
+              <GhostButton type="button" onClick={() => { setAcceptedBanner(null); setTab("orders"); }}>Stay in restaurant</GhostButton>
+            </div>
+          </div>
+        )}
+        {deliveredBanner && (
+          <div className="rise rounded-[24px] border-2 border-[#2E7D74] bg-[#FFFDF8] p-5 shadow-[var(--shadow-md)]" data-testid="panel-delivered-success">
+            <p className="font-semibold text-[#0F1B2D]">Delivered ✓ <span className="tabular-nums">{deliveredBanner.referenceCode}</span> is ready for {deliveredBanner.charityName} to confirm</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <GoldButton type="button" onClick={() => continueAsCharity(deliveredBanner)} disabled={switchingRole} data-testid="button-continue-charity">
+                {switchingRole && <Loader2 className="h-4 w-4 animate-spin" />} Continue as charity →
+              </GoldButton>
+              <GhostButton type="button" onClick={() => setDeliveredBanner(null)}>Stay in restaurant</GhostButton>
+            </div>
+          </div>
+        )}
         <Tabs color="#B5533C" value={tab} onChange={(v) => setTab(v as RTab)} tabs={[
           { id: "requests", testId: "tab-requests", label: <>New requests {requests.length > 0 && <span className="rounded-full bg-[#C9A227] px-1.5 py-0.5 text-[11px] leading-none text-[#0F1B2D] tabular-nums">{requests.length}</span>}</> },
           { id: "orders", testId: "tab-orders", label: "Today's orders" },
@@ -60,7 +131,7 @@ function Dashboard() {
           <section className="space-y-4">
             {requests.length === 0 ? (
               <div className="rounded-[22px] border border-dashed border-[#B5533C]/40 px-5 py-6 text-sm text-muted-foreground flex items-center gap-3" data-testid="empty-requests"><Inbox className="h-5 w-5 shrink-0 text-[#B5533C]" /> No requests waiting. Charities' bookings land here first.</div>
-            ) : requests.map((o, i) => <RequestRow key={o.id} order={o} index={i} />)}
+            ) : requests.map((o, i) => <RequestRow key={o.id} order={o} index={i} onAccepted={(accepted) => { if (accepted.demoMode) setAcceptedBanner(accepted); }} />)}
           </section>
         )}
         {tab === "orders" && (
@@ -72,7 +143,7 @@ function Dashboard() {
                   <p className="mt-3 font-semibold">No accepted orders yet</p>
                   <p className="mt-1 text-sm text-muted-foreground">{kitchen.meals.length ? "Accept a request and donors can start funding it." : "Save at least one meal option so charities can book you."}</p>
                 </div>
-              ) : active.map((o, i) => <OrderRow key={o.id} order={o} index={i} />)}
+              ) : active.map((o, i) => <OrderRow key={o.id} order={o} index={i} focused={focusId === o.id} onDelivered={(delivered) => { if (delivered.demoMode) setDeliveredBanner(delivered); }} onContinueCharity={continueAsCharity} switchingRole={switchingRole} />)}
             </section>
             {past.length > 0 && (
               <section className="opacity-70">
@@ -80,7 +151,7 @@ function Dashboard() {
                 <div className="mt-3 space-y-2">
                   {past.map((o) => (
                     <div key={o.id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#C9A227]/20 px-4 py-3 text-sm" data-testid={"card-past-" + o.id}>
-                      <span className="min-w-0 truncate">{o.charityName} · {o.mealName} · {o.mealsTarget} meals</span><StagePill need={o} />
+                      <span className="min-w-0 truncate">{o.referenceCode} · {o.charityName} · {o.mealName} · {o.mealsTarget} {mealUnitLabel(o.mealName, o.mealsTarget)}</span><StagePill need={o} />
                     </div>
                   ))}
                 </div>
@@ -149,8 +220,21 @@ function useOrderPatch() {
 function Meta({ order }: { order: IftarNeed }) {
   return (
     <>
+      {order.isVisitorDemo && (
+        <div className="mb-2.5">
+          <span data-testid={"badge-visitor-demo-" + order.id} className="inline-flex items-center gap-1.5 rounded-full bg-[#C9A227] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F1B2D]">
+            <Sparkles className="h-3 w-3" /> Your demo request {order.referenceCode}
+          </span>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><p className="font-semibold">{order.charityName}</p><p className="text-xs text-muted-foreground">{order.neighborhood} · {order.mealName} · {order.pricePerMeal} EGP / meal</p></div>
+        <div className="min-w-0">
+          <p className="font-semibold">
+            {order.charityName}
+            {!order.isVisitorDemo && <span className="ml-2 text-xs font-medium tabular-nums text-muted-foreground" data-testid={"text-ref-" + order.id}>{order.referenceCode}</span>}
+          </p>
+          <p className="text-xs text-muted-foreground">{order.neighborhood} · {order.mealName} · {egp(order.pricePerMeal)} / {mealPriceUnitLabel(order.mealName)}</p>
+        </div>
         <StagePill need={order} />
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -162,7 +246,7 @@ function Meta({ order }: { order: IftarNeed }) {
   );
 }
 
-function RequestRow({ order, index }: { order: IftarNeed; index: number }) {
+function RequestRow({ order, index, onAccepted }: { order: IftarNeed; index: number; onAccepted: (o: IftarNeed) => void }) {
   const { patch, refresh } = useOrderPatch();
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -170,7 +254,11 @@ function RequestRow({ order, index }: { order: IftarNeed; index: number }) {
   const [reason, setReason] = useState("");
   const run = async (kind: string, fn: () => Promise<IftarNeed>) => {
     if (busy) return; setBusy(kind); setErr("");
-    try { patch(await fn()); } catch (e) { setErr(errorMessage(e)); if (errorStatus(e) === 409) refresh(); } finally { setBusy(""); }
+    try {
+      const updated = await fn();
+      patch(updated);
+      if (kind === "accept") onAccepted(updated);
+    } catch (e) { setErr(errorMessage(e)); if (errorStatus(e) === 409) refresh(); } finally { setBusy(""); }
   };
   return (
     <article className="rise rounded-[24px] border-2 border-[#C9A227]/60 bg-[#FFFDF8] p-5 shadow-[var(--shadow-md)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-request-" + order.id}>
@@ -198,7 +286,7 @@ function RequestRow({ order, index }: { order: IftarNeed; index: number }) {
 
 const TYPES: UploadInputContentType[] = ["image/jpeg", "image/png", "image/webp"];
 
-function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
+function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switchingRole }: { order: IftarNeed; index: number; focused?: boolean; onDelivered: (o: IftarNeed) => void; onContinueCharity: (o: IftarNeed) => void; switchingRole: boolean }) {
   const { patch, refresh } = useOrderPatch();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
@@ -228,7 +316,9 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
       const r = await fetch(t.uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
       if (!r.ok) throw new Error("upload");
       setBusy("Saving delivery");
-      patch(await markDelivered(order.id, { objectPath: t.objectPath }));
+      const updated = await markDelivered(order.id, { objectPath: t.objectPath });
+      patch(updated);
+      onDelivered(updated);
       setFile(null);
     } catch (e) {
       if (e instanceof Error && e.message === "upload") setErr("The photo didn't upload. Check your connection and retry."); else fail(e);
@@ -236,7 +326,7 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
   };
 
   return (
-    <article className="rise rounded-[24px] border border-[#C9A227]/30 bg-card p-5 shadow-[var(--shadow)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-order-" + order.id}>
+    <article className={"rise rounded-[24px] border bg-card p-5 shadow-[var(--shadow)] " + (focused || order.isVisitorDemo ? "border-2 border-[#C9A227] shadow-[var(--shadow-md)]" : "border-[#C9A227]/30")} style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-order-" + order.id}>
       <Meta order={order} />
       <div className="mt-4"><Progress need={order} /></div>
       {order.photoUrl && <a href={order.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-4 block w-fit max-w-full">
@@ -249,7 +339,7 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
             <p className="text-sm text-muted-foreground" data-testid={"text-waiting-" + order.id}>Donors are funding. Funding closes {order.demoMode ? order.fundingClosesAt : `at ${order.fundingClosesAt}`}.</p>
             {order.mealsFunded >= 1 && (
               <GhostButton onClick={() => run("close", () => closeFundingEarly(order.id))} disabled={!!busy} className="w-full" data-testid={"button-close-funding-" + order.id}>
-                {busy === "close" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Close funding & cook {order.mealsFunded * order.feeds} people
+                {busy === "close" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Close funding &amp; prepare {order.mealsFunded} {mealUnitLabel(order.mealName, order.mealsFunded)} ({order.mealsFunded * order.feeds} people)
               </GhostButton>
             )}
           </>
@@ -257,7 +347,7 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
         {(order.status === "fully funded" || order.status === "ready to cook") && (
           <>
             <p className="text-sm font-medium" data-testid={"text-cook-count-" + order.id}>
-              {cookN < order.mealsTarget ? `${cookPeople} of ${order.mealsTarget * order.feeds} people funded — cook ${cookPeople} people` : `Cook for ${peopleLabel(cookPeople)}`}
+              {cookN < order.mealsTarget ? `${cookPeople} of ${order.mealsTarget * order.feeds} people funded — prepare ${cookN} ${mealUnitLabel(order.mealName, cookN)} (${cookPeople} people)` : `Prepare ${cookN} ${mealUnitLabel(order.mealName, cookN)} for ${peopleLabel(cookPeople)}`}
             </p>
             <GoldButton onClick={() => run("cook", () => startCooking(order.id))} disabled={!!busy} className="w-full" data-testid={"button-start-cooking-" + order.id}>{busy === "cook" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flame className="h-4 w-4" />} Start cooking</GoldButton>
           </>
@@ -273,7 +363,16 @@ function OrderRow({ order, index }: { order: IftarNeed; index: number }) {
             <GoldButton onClick={deliver} disabled={!file || !!busy} className="w-full" data-testid={"button-mark-delivered-" + order.id}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {busy || "Mark delivered"}</GoldButton>
           </div>
         )}
-        {order.status === "delivered" && <p className="text-sm text-muted-foreground">{order.receivedAt ? "The charity confirmed they received the meals." : "Delivered. Waiting for the charity to confirm."}</p>}
+        {order.status === "delivered" && (
+          <div className="space-y-2.5">
+            <p className="text-sm text-muted-foreground">{order.receivedAt ? "The charity confirmed they received the meals." : "Delivered. Waiting for the charity to confirm."}</p>
+            {order.demoMode && !order.receivedAt && (
+              <GoldButton type="button" onClick={() => onContinueCharity(order)} disabled={switchingRole} className="w-full" data-testid={"button-continue-charity-" + order.id}>
+                {switchingRole && <Loader2 className="h-4 w-4 animate-spin" />} Continue as charity →
+              </GoldButton>
+            )}
+          </div>
+        )}
         {err && <ErrorNote message={err} onRetry={order.status === "cooking" && file ? deliver : undefined} testId={"text-error-" + order.id} />}
         {order.trackingToken && <Link href={"/track/" + order.trackingToken} data-testid={"link-track-" + order.id} className="inline-flex items-center gap-1 text-sm font-semibold text-[#8A6C0E] hover:underline">Public timeline <ArrowUpRight className="h-3.5 w-3.5" /></Link>}
       </div>
