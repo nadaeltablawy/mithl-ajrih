@@ -12,4 +12,5 @@ export interface DeliveryInput {
      * @maxLength 200
      */
   objectPath: string;
+  samplePhoto?: boolean;
 }

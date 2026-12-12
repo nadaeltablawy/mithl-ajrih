@@ -38,6 +38,10 @@ export default function Start() {
       refetchInterval: 30000,
     },
   });
+  const lowestOpenPrice = needs.data?.reduce<number | null>((lowest, need) => {
+    if (need.status !== "open" || need.fundingClosed || need.mealsFunded >= need.mealsTarget) return lowest;
+    return lowest === null ? need.pricePerMeal : Math.min(lowest, need.pricePerMeal);
+  }, null) ?? null;
   const deliveredDemo = needs.data?.find((need) =>
     need.demoMode && need.status === "delivered" && !!need.trackingToken
   );
@@ -56,6 +60,31 @@ export default function Start() {
               <circle cx="340" cy="82" r="1.7" /><circle cx="440" cy="88" r="2" /><circle cx="540" cy="78" r="1.7" />
               <circle cx="650" cy="61" r="2" /><circle cx="758" cy="41" r="1.7" /><circle cx="862" cy="23" r="2" />
               <circle cx="970" cy="16" r="1.7" /><circle cx="1080" cy="21" r="2" /><circle cx="1160" cy="31" r="1.7" />
+            </g>
+          </svg>
+          <svg className="hero-cairo-skyline" viewBox="0 0 1200 190" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="cairo-horizon" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#D39A54" stopOpacity=".02" />
+                <stop offset="1" stopColor="#D39A54" stopOpacity=".24" />
+              </linearGradient>
+            </defs>
+            <path className="skyline-horizon" d="M0 140 Q170 126 330 143 T650 135 T930 142 T1200 132V190H0Z" />
+            <g className="skyline-buildings">
+              <path d="M0 150h58v-24h18v24h22v-35h20v35h34v-19h24v19h30v40H0z" />
+              <path d="M177 145h24v-25h9v-12h5v12h9v25h18v-38h9v-19h5v19h9v38h30v45H177z" />
+              <path d="M321 151h35v-27h17v27h24v-32h10v-17h6v17h10v32h40v39H321z" />
+              <path d="M470 151h30v-26h18v26h25v-40h10v-21h6v21h10v40h35v39H470z" />
+              <path d="M624 151h30v-29h10v-15h5v15h10v29h32v-34h10v-20h6v20h10v34h36v39H624z" />
+              <path d="M798 151h42v-25h16v25h25v-38h11v-22h6v22h11v38h31v39H798z" />
+              <path d="M960 151h30v-31h10v-17h6v17h10v31h30v-25h19v25h23v-37h10v-19h6v19h10v37h76v39H960z" />
+            </g>
+            <g className="skyline-windows">
+              <path d="M18 162h5v8h-5zm18 0h5v8h-5zm28 0h5v8h-5zm74-8h5v7h-5zm18 0h5v7h-5zm42 8h5v8h-5zm80-7h5v7h-5zm36 0h5v7h-5zm74 9h5v8h-5zm48 0h5v8h-5zm68-2h5v8h-5zm40 0h5v8h-5zm76 0h5v8h-5zm42 0h5v8h-5zm72 0h5v8h-5zm41 0h5v8h-5zm76 0h5v8h-5zm36 0h5v8h-5zm70 0h5v8h-5zm44 0h5v8h-5z" />
+            </g>
+            <g className="skyline-mosque">
+              <path d="M506 151v-24h7v-20h5v20h7v24h9v-18h6v-15h3v-20h3v20h4v15h6v18h5v-10q18-31 36 0v10h8v-18h6v-15h3v-20h3v20h4v15h6v18h10v-24h7v-20h5v20h7v24h12v39H494v-39z" />
+              <path d="M551 132q18-29 36 0v4h-36zm45 0q18-29 36 0v4h-36z" />
             </g>
           </svg>
           <svg className="hero-lantern hero-lantern-one" viewBox="0 0 72 112">
@@ -100,13 +129,13 @@ export default function Start() {
             <span>Ramadan Kareem</span>
           </p>
           <h1 className="rise mt-2.5 max-w-xl text-[30px] sm:text-5xl font-semibold leading-[1.1] tracking-tight">Give an iftar. Earn the same reward.</h1>
-          <p dir="rtl" lang="ar" className="rise font-amiri mt-4 text-lg sm:text-2xl leading-[1.95] text-right text-[#FAF6EE]/90" style={{ animationDelay: "140ms" }}>
+          <p dir="rtl" lang="ar" className="rise font-amiri mt-4 text-[22px] sm:text-[28px] leading-[1.75] text-right text-[#FAF6EE]/90" style={{ animationDelay: "140ms" }}>
             قال رسول الله ﷺ: «مَن فطَّر صائمًا كان له <span className="text-[#C9A227]">مثلُ أجرِه</span>، غيرَ أنَّه لا يَنقُصُ مِن أجرِ الصائمِ شيئًا»
           </p>
-          <p className="rise mt-1 text-xs leading-relaxed text-[#FAF6EE]/70 sm:text-sm" data-testid="text-hadith-english">
+          <p className="rise mt-1 text-[15px] leading-relaxed text-[#FAF6EE]/90 sm:text-base" data-testid="text-hadith-english">
             "Whoever gives iftar to a fasting person will have the same reward as them, without reducing the fasting person's reward at all."
           </p>
-          <p dir="rtl" lang="ar" className="font-amiri mt-0.5 text-xs sm:text-sm leading-relaxed text-right text-[#FAF6EE]/55" data-testid="text-hadith-source">
+          <p dir="rtl" lang="ar" className="font-amiri mt-0.5 text-[13px] leading-relaxed text-right text-[#FAF6EE]/80 sm:text-sm" data-testid="text-hadith-source">
             رواه الترمذي وابن ماجه، وصححه ابن حبان
           </p>
           <p className="rise mt-3 max-w-2xl text-xs leading-relaxed text-[#FAF6EE]/80 sm:text-sm" data-testid="text-start-explanation">
@@ -132,9 +161,11 @@ export default function Start() {
               See how it works
             </a>
           </div>
-          <p className="rise mt-2.5 text-xs text-[#FAF6EE]/65" data-testid="text-hero-price-hint">
-            From 85 EGP · No account needed
-          </p>
+          {lowestOpenPrice !== null && (
+            <p className="rise mt-2.5 text-xs text-[#FAF6EE]/65" data-testid="text-hero-price-hint">
+              From {lowestOpenPrice} EGP · No account needed
+            </p>
+          )}
         </div>
       </section>
 
@@ -178,7 +209,9 @@ export default function Start() {
               </span>
               <h3 className="font-semibold text-[#8A6C0E]">2 · You fund meals</h3>
             </div>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Give iftar in under a minute — from 85 EGP a meal, no account needed.</p>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              Give iftar in under a minute{lowestOpenPrice !== null ? ` — from ${lowestOpenPrice} EGP a meal` : ""}, no account needed.
+            </p>
           </article>
           <article className="rounded-[22px] border border-[#B5533C]/25 bg-card p-4 sm:p-5" data-testid="card-how-restaurant-delivers">
             <div className="flex items-center gap-3">

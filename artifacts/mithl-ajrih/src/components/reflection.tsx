@@ -35,7 +35,7 @@ export function Reflection({
         lang="ar"
         className={[
           "font-amiri",
-          compact ? "text-[17px] leading-[1.75]" : "text-[19px] leading-[1.9]",
+           compact ? "text-[18px] leading-[1.75]" : "text-[20px] leading-[1.9]",
           isDark ? "text-[#FAF6EE]/95" : "text-[#1C2433]",
         ].join(" ")}
       >
@@ -45,8 +45,8 @@ export function Reflection({
       </p>
       {english && (
         <p className={[
-          compact ? "mt-0.5 text-[11px] leading-snug" : "mt-1 text-xs leading-relaxed",
-          isDark ? "text-[#FAF6EE]/65" : "text-muted-foreground",
+           compact ? "mt-1 text-[15px] leading-snug sm:text-base" : "mt-1 text-[15px] leading-relaxed sm:text-base",
+           isDark ? "text-[#FAF6EE]/90" : "text-muted-foreground",
         ].join(" ")}>
           {english}
         </p>
@@ -57,8 +57,8 @@ export function Reflection({
           lang="ar"
           className={[
             "font-sans",
-            compact ? "mt-0.5 text-[10px] leading-snug" : "mt-1 text-[11px] leading-relaxed",
-            isDark ? "text-[#FAF6EE]/50" : "text-muted-foreground",
+             compact ? "mt-1 text-[13px] leading-snug" : "mt-1 text-[13px] leading-relaxed",
+             isDark ? "text-[#FAF6EE]/80" : "text-muted-foreground",
           ].join(" ")}
         >
           {source}

@@ -44,6 +44,9 @@ export interface IftarNeed {
   declineReason: string | null;
   /** @nullable */
   photoUrl: string | null;
+  photoIsSample: boolean;
+  /** @nullable */
+  mealPhotoUrl: string | null;
   trackingToken: string;
   /** @nullable */
   acceptedAt: string | null;

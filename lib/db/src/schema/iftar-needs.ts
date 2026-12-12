@@ -27,6 +27,7 @@ export const iftarNeedsTable = pgTable("iftar_needs", {
   demoVisitorId: text("demo_visitor_id"),
   declineReason: text("decline_reason"),
   photoObjectPath: text("photo_object_path"),
+  photoIsSample: boolean("photo_is_sample").notNull().default(false),
   trackingToken: uuid("tracking_token").notNull().defaultRandom().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),

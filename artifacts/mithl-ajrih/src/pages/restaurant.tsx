@@ -282,6 +282,8 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [isSamplePhoto, setIsSamplePhoto] = useState(false);
+  const [sampleLoading, setSampleLoading] = useState(false);
   const cookN = order.mealsToCook ?? order.mealsFunded;
   const cookPeople = cookN * order.feeds;
 
@@ -290,12 +292,29 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
     if (busy) return; setBusy(kind); setErr("");
     try { patch(await fn()); } catch (e) { fail(e); } finally { setBusy(""); }
   };
-  const pick = (f: File | undefined) => {
+  const pick = (f: File | undefined, sample = false) => {
     setErr("");
     if (!f) return;
     if (!TYPES.includes(f.type as UploadInputContentType)) { setErr("Use a JPG, PNG or WebP photo."); return; }
     if (f.size > 5 * 1024 * 1024) { setErr("Photo must be 5 MB or smaller."); return; }
     setFile(f);
+    setIsSamplePhoto(sample);
+  };
+  const useSamplePhoto = async () => {
+    if (busy || sampleLoading || !order.demoMode) return;
+    setErr("");
+    setSampleLoading(true);
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}demo-delivery.jpg`);
+      if (!response.ok) throw new Error("sample");
+      const blob = await response.blob();
+      const sample = new File([blob], "sample-meal-photo.jpg", { type: blob.type || "image/jpeg" });
+      pick(sample, true);
+    } catch {
+      setErr("Couldn't load the sample photo. Please choose a photo instead.");
+    } finally {
+      setSampleLoading(false);
+    }
   };
   const deliver = async () => {
     if (busy || !file) return; setErr("");
@@ -306,10 +325,11 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
       const r = await fetch(t.uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
       if (!r.ok) throw new Error("upload");
       setBusy("Saving delivery");
-      const updated = await markDelivered(order.id, { objectPath: t.objectPath });
+      const updated = await markDelivered(order.id, { objectPath: t.objectPath, samplePhoto: isSamplePhoto });
       patch(updated);
       onDelivered(updated);
       setFile(null);
+      setIsSamplePhoto(false);
     } catch (e) {
       if (e instanceof Error && e.message === "upload") setErr("The photo didn't upload. Check your connection and retry."); else fail(e);
     } finally { setBusy(""); }
@@ -323,6 +343,7 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
       {order.photoUrl && <a href={order.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-4 block w-fit max-w-full">
         <img src={order.photoUrl} alt="Delivery proof" loading="lazy" className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/25 object-contain" data-testid={"img-photo-" + order.id} />
       </a>}
+      {order.photoIsSample && <p className="mt-1.5 text-xs text-muted-foreground">Sample photo (demo)</p>}
 
       <div className="mt-4 space-y-3">
         {order.status === "open" && (
@@ -349,7 +370,12 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
             <p className="text-sm font-medium">Proof of delivery photo</p>
             <p className="text-xs text-muted-foreground">This photo is public on the donor's tracking page. Photograph the meals, not people. No faces, names or addresses.</p>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} data-testid={"input-photo-" + order.id} />
-            <GhostButton type="button" onClick={() => fileRef.current?.click()} disabled={!!busy} className="w-full" data-testid={"button-choose-photo-" + order.id}><Camera className="h-4 w-4" /> {file ? "Change photo" : "Choose photo"}</GhostButton>
+            <div className={order.demoMode ? "grid gap-2 sm:grid-cols-2" : ""}>
+              <GhostButton type="button" onClick={() => fileRef.current?.click()} disabled={!!busy || sampleLoading} className="w-full" data-testid={"button-choose-photo-" + order.id}><Camera className="h-4 w-4" /> {file ? "Change photo" : "Choose photo"}</GhostButton>
+              {order.demoMode && <GhostButton type="button" onClick={useSamplePhoto} disabled={!!busy || sampleLoading} className="w-full" data-testid={"button-use-sample-photo-" + order.id}>
+                {sampleLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Use sample meal photo
+              </GhostButton>}
+            </div>
             {file && <p className="truncate text-xs" data-testid={"text-file-" + order.id}>{file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB</p>}
             <GoldButton onClick={deliver} disabled={!file || !!busy} className="w-full" data-testid={"button-mark-delivered-" + order.id}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} {busy || "Mark delivered"}</GoldButton>
           </div>

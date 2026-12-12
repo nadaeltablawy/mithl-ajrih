@@ -210,7 +210,7 @@ router.post("/restaurant/orders/:id/accept", async (req, res): Promise<void> => 
   try {
     await client.query("BEGIN");
     const orderRes = await client.query(
-      `SELECT id, restaurant_id, status FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      `SELECT id, restaurant_id, status, demo_mode FROM iftar_needs WHERE id = $1 FOR UPDATE`,
       [params.data.id],
     );
     if (!orderRes.rowCount) {
@@ -488,9 +488,14 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
       res.status(409).json({ error: "Start cooking this order before marking it delivered." });
       return;
     }
+    if (body.data.samplePhoto && !order.demo_mode) {
+      await client.query("ROLLBACK");
+      res.status(400).json({ error: "Sample photos are only available for demo orders." });
+      return;
+    }
     await client.query(
-      `UPDATE iftar_needs SET status = 'delivered', photo_object_path = $1, delivered_at = NOW() WHERE id = $2`,
-      [objectPath, order.id],
+      `UPDATE iftar_needs SET status = 'delivered', photo_object_path = $1, photo_is_sample = $2, delivered_at = NOW() WHERE id = $3`,
+      [objectPath, Boolean(body.data.samplePhoto), order.id],
     );
     await client.query("COMMIT");
 

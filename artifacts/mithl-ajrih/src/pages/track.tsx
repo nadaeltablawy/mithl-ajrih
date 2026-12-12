@@ -106,9 +106,12 @@ export default function Track() {
               <div className="flex-1 pt-1">
                 <div className="flex items-baseline justify-between gap-3"><h2 className={"font-semibold " + (s.done || i === current ? "" : "text-muted-foreground")}>{s.title}</h2>{fmt(s.at) && <span className="text-xs tabular-nums text-muted-foreground">{fmt(s.at)}</span>}</div>
                 <p className="mt-1 text-sm text-muted-foreground">{s.body}</p>
-                {s.key === "delivered" && n.photoUrl && <a href={n.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-3 block w-full max-w-full cursor-zoom-in">
-                  <img src={n.photoUrl} alt={"Delivery of iftar meals to " + n.charityName} data-testid="img-delivery" className="h-auto w-full max-h-none rounded-2xl border border-[#C9A227]/30 object-contain" loading="lazy" />
-                </a>}
+                {s.key === "delivered" && n.photoUrl && <div className="mt-3">
+                  <a href={n.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="block w-full max-w-full cursor-zoom-in">
+                    <img src={n.photoUrl} alt={"Delivery of iftar meals to " + n.charityName} data-testid="img-delivery" className="h-auto w-full max-h-none rounded-2xl border border-[#C9A227]/30 object-contain" loading="lazy" />
+                  </a>
+                  {n.photoIsSample && <p className="mt-1.5 text-xs text-muted-foreground">Sample photo (demo)</p>}
+                </div>}
               </div>
             </li>
           ))}

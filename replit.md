@@ -61,7 +61,7 @@ Mobile-first Ramadan iftar giving app with a start page (`/`) and three visually
 - All sample charities and restaurants are fictional. Keep that disclosure visible.
 - Keep the three role spaces (Donor, Charity, Restaurant) clearly separated with distinct role tags and a one-tap "Switch role" back to the start page.
 - Keep this one deployable web app, mobile-first. Do not add unrequested features.
-- User brand: navy `#0F1B2D`, gold `#C9A227`, cream `#FAF6EE`, text `#1C2433`; role accents: Donor gold `#C9A227`, Charity soft teal `#2E7D74`, Restaurant warm terracotta `#B5533C`; Inter English, Aref Ruqaa logo, Amiri Arabic.
+- User brand: navy `#0F1B2D`, gold `#C9A227`, cream `#FAF6EE`, text `#1C2433`; role accents: Donor gold `#C9A227`, Charity soft teal `#2E7D74`, Restaurant warm terracotta `#B5533C`; Inter English, Reem Kufi logo, Amiri Arabic.
 
 ## Gotchas
 

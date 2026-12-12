@@ -128,6 +128,7 @@ function NeedRow({ need, index, focused }: { need: IftarNeed; index: number; foc
       {need.photoUrl && <a href={need.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-4 block w-fit max-w-full">
         <img src={need.photoUrl} alt="Delivery proof" loading="lazy" data-testid={"img-photo-" + need.id} className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/25 object-contain" />
       </a>}
+      {need.photoIsSample && <p className="mt-1.5 text-xs text-muted-foreground">Sample photo (demo)</p>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         {need.trackingToken ? <Link href={"/track/" + need.trackingToken} data-testid={"link-track-" + need.id} className="inline-flex items-center gap-1 text-sm font-semibold text-[#8A6C0E] hover:underline">Public timeline <ArrowUpRight className="h-3.5 w-3.5" /></Link> : <span />}
         <div className="flex flex-wrap items-center gap-2">

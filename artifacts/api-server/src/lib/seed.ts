@@ -616,11 +616,11 @@ async function runSeedToday(): Promise<void> {
              charity_id, restaurant_id, meal_option_id, meal_name, meal_description, date,
              meals_target, meals_funded, meals_to_cook, feeds, price_per_meal,
              delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode,
-             photo_object_path, accepted_at, funded_at, funding_closed_at, cooking_at, delivered_at, received_at
+              photo_object_path, photo_is_sample, accepted_at, funded_at, funding_closed_at, cooking_at, delivered_at, received_at
            ) VALUES (
              $1,$2,$3,$4,$5,$6,$7,$7,$7,$8,$9,
              'Shubra community hall',$10,$11,'Delivered with photo proof','delivered',true,
-             $12,NOW()-INTERVAL '40 minutes',NOW()-INTERVAL '30 minutes',NOW()-INTERVAL '30 minutes',
+              $12,true,NOW()-INTERVAL '40 minutes',NOW()-INTERVAL '30 minutes',NOW()-INTERVAL '30 minutes',
              NOW()-INTERVAL '20 minutes',NOW()-INTERVAL '10 minutes',NULL
            ) RETURNING id`,
           [
@@ -638,7 +638,7 @@ async function runSeedToday(): Promise<void> {
       }
     } else if (!alNoorDelivered.rows[0].photoObjectPath) {
       await client.query(
-        `UPDATE iftar_needs SET photo_object_path = $1 WHERE id = $2`,
+        `UPDATE iftar_needs SET photo_object_path = $1, photo_is_sample = true WHERE id = $2`,
         [DEMO_DELIVERY_PHOTO_PATH, alNoorDelivered.rows[0].id],
       );
     }

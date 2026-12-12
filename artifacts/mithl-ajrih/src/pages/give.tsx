@@ -7,6 +7,7 @@ import { GoldButton, GhostButton } from "@/components/layout";
 import { Reflection } from "@/components/reflection";
 import { egp, errorMessage, errorStatus, mealPriceUnitLabel, mealUnitLabel, peopleLabel, saveReceipt } from "@/lib/app";
 import { usePageMeta } from "@/hooks/use-page-meta";
+import { mealImageFor } from "@/components/need-card";
 
 const QUICK = [1, 5, 10, 25];
 const STEPS = ["Meals", "Name", "Pay"];
@@ -148,6 +149,15 @@ export default function Give() {
       </button>
 
       <div className="mt-6 rounded-[26px] night-sky p-5 text-[#FAF6EE] border border-[#C9A227]/30">
+        <div className="mb-4 flex items-center gap-3">
+          <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-xl border border-[#C9A227]/30 bg-[#FAF6EE]">
+            <img src={need.mealPhotoUrl || mealImageFor(need.mealName)} alt={need.mealName} className="h-full w-full object-cover" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#FAF6EE]">{need.mealName}</p>
+            {!need.mealPhotoUrl && <p className="mt-0.5 text-[10px] text-[#FAF6EE]/60">Illustrative photo</p>}
+          </div>
+        </div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-4 min-w-0">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#C9A227] text-lg font-semibold text-[#0F1B2D]">{need.logoInitial}</span>

@@ -99,6 +99,9 @@ export interface IftarNeed {
   declineReason: string | null;
   /** @nullable */
   photoUrl: string | null;
+  photoIsSample: boolean;
+  /** @nullable */
+  mealPhotoUrl: string | null;
   trackingToken: string;
   /** @nullable */
   acceptedAt: string | null;
@@ -342,6 +345,7 @@ export interface DeliveryInput {
      * @maxLength 200
      */
   objectPath: string;
+  samplePhoto?: boolean;
 }
 
 export type UploadInputPurpose = typeof UploadInputPurpose[keyof typeof UploadInputPurpose];

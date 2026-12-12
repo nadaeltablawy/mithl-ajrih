@@ -153,6 +153,8 @@ export const GetCharityDashboardResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -223,6 +225,8 @@ export const PostNeedResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -276,6 +280,8 @@ export const CancelNeedResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -329,6 +335,8 @@ export const ConfirmReceivedResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -428,6 +436,8 @@ export const GetRestaurantDashboardResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -541,6 +551,8 @@ export const AcceptOrderResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -602,6 +614,8 @@ export const DeclineOrderResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -655,6 +669,8 @@ export const CloseFundingEarlyResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -708,6 +724,8 @@ export const StartCookingResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -729,10 +747,11 @@ export const MarkDeliveredParams = zod.object({
 export const markDeliveredBodyObjectPathMin = 10;
 export const markDeliveredBodyObjectPathMax = 200;
 
-
+export const markDeliveredBodySamplePhotoDefault = false;
 
 export const MarkDeliveredBody = zod.object({
-  "objectPath": zod.string().min(markDeliveredBodyObjectPathMin).max(markDeliveredBodyObjectPathMax)
+  "objectPath": zod.string().min(markDeliveredBodyObjectPathMin).max(markDeliveredBodyObjectPathMax),
+  "samplePhoto": zod.boolean().default(markDeliveredBodySamplePhotoDefault)
 })
 
 export const markDeliveredResponseFeedsMin = 1;
@@ -770,6 +789,8 @@ export const MarkDeliveredResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -843,6 +864,8 @@ export const TrackIftarResponse = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),
@@ -891,6 +914,8 @@ export const ListNeedsResponseItem = zod.object({
   "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
   "declineReason": zod.string().nullable(),
   "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
   "trackingToken": zod.string(),
   "acceptedAt": zod.string().nullable(),
   "fundedAt": zod.string().nullable(),

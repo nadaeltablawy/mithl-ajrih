@@ -354,6 +354,8 @@ components:
         - status
         - declineReason
         - photoUrl
+        - photoIsSample
+        - mealPhotoUrl
         - trackingToken
         - acceptedAt
         - fundedAt
@@ -403,6 +405,8 @@ components:
             - not funded
         declineReason: { type: [string, "null"] }
         photoUrl: { type: [string, "null"] }
+        photoIsSample: { type: boolean }
+        mealPhotoUrl: { type: [string, "null"] }
         trackingToken: { type: string }
         acceptedAt: { type: [string, "null"] }
         fundedAt: { type: [string, "null"] }
@@ -559,6 +563,7 @@ components:
       required: [objectPath]
       properties:
         objectPath: { type: string, minLength: 10, maxLength: 200 }
+        samplePhoto: { type: boolean, default: false }
     UploadInput:
       type: object
       required: [purpose, name, size, contentType]

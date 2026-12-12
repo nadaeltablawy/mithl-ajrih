@@ -199,13 +199,15 @@ const NEED_SELECT = `
     n.delivery_time_hhmm AS "deliveryTimeHhmm",
     n.note, n.status, n.demo_mode AS "demoMode", n.demo_visitor_id AS "demoVisitorId",
     n.decline_reason AS "declineReason",
-    n.photo_object_path AS "photoObjectPath", n.tracking_token::text AS "trackingToken",
+    n.photo_object_path AS "photoObjectPath", n.photo_is_sample AS "photoIsSample",
+    mo.photo_object_path AS "mealPhotoObjectPath", n.tracking_token::text AS "trackingToken",
     n.accepted_at AS "acceptedAt", n.funded_at AS "fundedAt",
     n.funding_closed_at AS "fundingClosedAt", n.cooking_at AS "cookingAt",
     n.delivered_at AS "deliveredAt", n.received_at AS "receivedAt"
   FROM iftar_needs n
   JOIN charities c ON c.id = n.charity_id
   JOIN restaurants r ON r.id = n.restaurant_id
+  LEFT JOIN meal_options mo ON mo.id = n.meal_option_id
 `;
 
 export function formatReferenceCode(id: number): string {
@@ -221,6 +223,7 @@ function toIso(value: unknown): string | null {
 export function formatNeedRow(row: Record<string, unknown>, visitorId?: string | null) {
   const id = Number(row.id);
   const photoObjectPath = typeof row.photoObjectPath === "string" ? row.photoObjectPath : null;
+  const mealPhotoObjectPath = typeof row.mealPhotoObjectPath === "string" ? row.mealPhotoObjectPath : null;
   const deliveryTimeHhmm = String(row.deliveryTimeHhmm || "16:45");
   const status = String(row.status) as
     | "awaiting restaurant"
@@ -283,6 +286,11 @@ export function formatNeedRow(row: Record<string, unknown>, visitorId?: string |
     declineReason: typeof row.declineReason === "string" ? row.declineReason : null,
     photoUrl: photoObjectPath
       ? (photoObjectPath.startsWith("/objects/") ? `/api/storage${photoObjectPath}` : photoObjectPath)
+      : null,
+    photoIsSample: Boolean(row.photoIsSample) ||
+      (Boolean(row.demoMode) && photoObjectPath === "/demo-delivery.jpg"),
+    mealPhotoUrl: mealPhotoObjectPath
+      ? (mealPhotoObjectPath.startsWith("/objects/") ? `/api/storage${mealPhotoObjectPath}` : mealPhotoObjectPath)
       : null,
     trackingToken: String(row.trackingToken),
     acceptedAt: toIso(row.acceptedAt),
