@@ -44,6 +44,9 @@ export function mealUnitLabel(mealName: string, count: number): string {
   const name = mealName.trim().toLowerCase();
   if (name === "family iftar tray") return count === 1 ? "family tray" : "family trays";
   if (count === 1) return name;
+  if (name.endsWith("tray")) return name.slice(0, -1) + "ys";
+  if (name.endsWith("box")) return name + "es";
+  if (/[aeiou]y$/.test(name)) return name + "s";
   if (name.endsWith("y")) return name.slice(0, -1) + "ies";
   if (name.endsWith("s")) return name;
   return name + "s";

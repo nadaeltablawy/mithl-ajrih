@@ -20,6 +20,9 @@ export default function Give() {
   const needs = useListNeeds({ query: { queryKey: getListNeedsQueryKey(), refetchInterval: 30000 } });
   const need = needs.data?.find((n) => n.id === id);
   const remaining = need ? Math.max(0, need.mealsTarget - need.mealsFunded) : 0;
+  const quickChoices = Array.from(new Set([...QUICK.filter((q) => q <= remaining), remaining]))
+    .filter((q) => q >= 1)
+    .sort((a, b) => a - b);
 
   const [step, setStep] = useState(0);
   const [meals, setMeals] = useState(1);
@@ -30,23 +33,33 @@ export default function Give() {
   const [error, setError] = useState("");
   const requestId = useRef<string>(crypto.randomUUID());
   const create = useCreateDonation();
+  const customValue = custom === "" ? null : Number(custom);
+  const customValid = custom === "" || (/^\d+$/.test(custom) && Number.isSafeInteger(customValue) && customValue! >= 1 && customValue! <= remaining);
+  const selectedMeals = custom === "" ? meals : customValid ? customValue : null;
+  const total = selectedMeals === null || !need ? null : selectedMeals * need.pricePerMeal;
 
   const choose = (n: number) => {
-    if (!Number.isFinite(n) || n < 1) { setMeals(1); setCapMsg(""); return; }
-    const v = Math.floor(n);
-    if (v > remaining) { setMeals(remaining); setCapMsg("Only " + remaining + " " + mealUnitLabel(need?.mealName || "meal", remaining) + " left — you can complete this need!"); }
-    else { setMeals(v); setCapMsg(""); }
+    if (!Number.isSafeInteger(n) || n < 1 || n > remaining) return;
+    setMeals(n);
+    setCustom("");
+    setCapMsg("");
   };
 
-  useEffect(() => { if (need && meals > remaining && remaining > 0) choose(meals); }, [remaining]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (remaining < 1) return;
+    if (meals > remaining) setMeals(remaining);
+    if (custom !== "" && Number.isSafeInteger(Number(custom)) && Number(custom) > remaining) {
+      setCustom(String(remaining));
+    }
+  }, [remaining]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (s: number) => { setStep(s); setError(""); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const confirm = () => {
-    if (!need) return;
+    if (!need || selectedMeals === null) return;
     setError("");
     const trimmed = name.trim();
-    create.mutate({ data: { needId: need.id, meals, anonymous, requestId: requestId.current, ...(!anonymous && trimmed ? { donorName: trimmed } : {}) } }, {
+    create.mutate({ data: { needId: need.id, meals: selectedMeals, anonymous, requestId: requestId.current, ...(!anonymous && trimmed ? { donorName: trimmed } : {}) } }, {
       onSuccess: (receipt) => {
         saveReceipt(receipt);
         qc.invalidateQueries({ queryKey: getListNeedsQueryKey() });
@@ -85,8 +98,6 @@ export default function Give() {
       </div>
     );
   }
-
-  const total = meals * need.pricePerMeal;
 
   return (
     <div className="mx-auto max-w-lg px-5 py-8 sm:py-12">
@@ -134,9 +145,9 @@ export default function Give() {
           <div>
             <h1 className="text-xl font-semibold">How many {mealUnitLabel(need.mealName, 2)}?</h1>
             <p className="mt-1 text-sm text-muted-foreground">{egp(need.pricePerMeal)} per {mealUnitLabel(need.mealName, 1)} · {remaining} {mealUnitLabel(need.mealName, remaining)} left today</p>
-            <p className="mt-1 text-xs text-muted-foreground">Each {mealUnitLabel(need.mealName, 1)} feeds {need.feeds} {need.feeds === 1 ? "person" : "people"}; this gift reaches {peopleLabel(meals * need.feeds)}.</p>
-            <div className="mt-6 grid grid-cols-4 gap-2.5">
-              {QUICK.map((q) => {
+            <p className="mt-1 text-xs text-muted-foreground">Each {mealUnitLabel(need.mealName, 1)} feeds {need.feeds} {need.feeds === 1 ? "person" : "people"}; {selectedMeals === null ? "enter a valid quantity below" : `this gift reaches ${peopleLabel(selectedMeals * need.feeds)}.`}</p>
+            <div className={"mt-6 grid gap-2.5 " + (quickChoices.length > 2 ? "grid-cols-3" : "grid-cols-2")}>
+              {quickChoices.map((q) => {
                 const active = meals === q && custom === "";
                 return (
                   <button key={q} onClick={() => { setCustom(""); choose(q); }} data-testid={"button-meals-" + q}
@@ -155,15 +166,25 @@ export default function Give() {
               source="متفق عليه"
             />
             <label className="mt-5 block text-sm font-medium" htmlFor="custom-meals">Or a custom number</label>
-            <input id="custom-meals" type="number" inputMode="numeric" min={1} max={remaining} value={custom} placeholder="e.g. 12" data-testid="input-custom-meals"
-              onChange={(e) => { const v = e.target.value; setCustom(v); if (v === "") { choose(1); return; } const n = Number(v); choose(n); if (n > remaining) setCustom(String(remaining)); }}
+            <input id="custom-meals" type="number" inputMode="numeric" min={1} max={remaining} step={1} value={custom} placeholder="e.g. 12" data-testid="input-custom-meals"
+              onChange={(e) => {
+                const v = e.target.value;
+                setCustom(v);
+                const n = Number(v);
+                if (/^\d+$/.test(v) && Number.isSafeInteger(n) && n >= 1 && n <= remaining) {
+                  setMeals(n);
+                  setCapMsg("");
+                } else {
+                  setCapMsg("Enter a whole number from 1 to " + remaining + ".");
+                }
+              }}
               className="mt-2 w-full rounded-2xl border border-input bg-background px-4 py-3 text-base tabular-nums outline-none transition-shadow focus:border-[#C9A227] focus:ring-4 focus:ring-[#C9A227]/15" />
-            {capMsg && <p className="mt-3 rounded-xl bg-[#C9A227]/12 px-3.5 py-2.5 text-sm font-medium text-[#7A5F0C]" data-testid="text-cap-message">{capMsg}</p>}
+            {!customValid && <p className="mt-3 rounded-xl bg-[#C9A227]/12 px-3.5 py-2.5 text-sm font-medium text-[#7A5F0C]" data-testid="text-cap-message">{capMsg || `Enter a whole number from 1 to ${remaining}.`}</p>}
             <div className="mt-6 flex items-baseline justify-between border-t border-dashed border-[#C9A227]/30 pt-5">
-              <span className="text-sm text-muted-foreground">{meals} {mealUnitLabel(need.mealName, meals)} · {peopleLabel(meals * need.feeds)}</span>
-              <span className="text-2xl font-semibold tabular-nums" data-testid="text-total">{egp(total)}</span>
+              <span className="text-sm text-muted-foreground">{selectedMeals === null ? "Quantity unavailable" : `${selectedMeals} ${mealUnitLabel(need.mealName, selectedMeals)} · ${peopleLabel(selectedMeals * need.feeds)}`}</span>
+              <span className="text-2xl font-semibold tabular-nums" data-testid="text-total">{total === null ? "—" : egp(total)}</span>
             </div>
-            <GoldButton className="mt-6 w-full" onClick={() => go(1)} data-testid="button-next-name">Continue</GoldButton>
+            <GoldButton className="mt-6 w-full" onClick={() => go(1)} disabled={!customValid || selectedMeals === null} data-testid="button-next-name">Continue</GoldButton>
           </div>
         )}
 
@@ -191,10 +212,10 @@ export default function Give() {
             </div>
             <h1 className="mt-6 text-xl font-semibold">Pay</h1>
             <dl className="mt-4 divide-y divide-[#C9A227]/20 text-sm">
-              <div className="flex justify-between py-3"><dt className="text-muted-foreground">Meals</dt><dd className="font-medium tabular-nums">{meals} × {egp(need.pricePerMeal)}</dd></div>
+              <div className="flex justify-between py-3"><dt className="text-muted-foreground">Meals</dt><dd className="font-medium tabular-nums">{selectedMeals} × {egp(need.pricePerMeal)}</dd></div>
               <div className="flex justify-between py-3"><dt className="text-muted-foreground">Restaurant</dt><dd className="font-medium text-right">{need.mealName} · {need.restaurantName}</dd></div>
               <div className="flex justify-between py-3"><dt className="text-muted-foreground">From</dt><dd className="font-medium">{anonymous ? "Anonymous" : name.trim() || "Anonymous"}</dd></div>
-              <div className="flex justify-between py-4"><dt className="font-semibold">Total</dt><dd className="text-2xl font-semibold tabular-nums" data-testid="text-pay-total">{egp(total)}</dd></div>
+              <div className="flex justify-between py-4"><dt className="font-semibold">Total</dt><dd className="text-2xl font-semibold tabular-nums" data-testid="text-pay-total">{total === null ? "—" : egp(total)}</dd></div>
             </dl>
             <GoldButton className="mt-4 w-full" onClick={confirm} disabled={create.isPending} data-testid="button-confirm-payment">
               {create.isPending ? <><Loader2 className="h-4 w-4 animate-spin" /> Confirming</> : "Confirm demo payment"}

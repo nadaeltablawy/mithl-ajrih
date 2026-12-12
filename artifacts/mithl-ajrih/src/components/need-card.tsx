@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { MapPin, Clock, ChefHat, Check, Sparkles } from "lucide-react";
 import type { IftarNeed } from "@workspace/api-client-react";
 import { egp, mealPriceUnitLabel, peopleLabel } from "@/lib/app";
+import { DeliverySummary } from "./order-bits";
 import { VerifiedBadge } from "./portal";
 
 const statusLabel: Record<string, string> = { open: "Open", "fully funded": "Fully funded", "ready to cook": "Ready to cook", cooking: "Cooking", delivered: "Delivered", "not funded": "Not funded" };
@@ -30,7 +31,7 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
           <div className="flex items-start justify-between gap-3">
             <h3 className="font-semibold leading-snug" data-testid={"text-charity-" + need.id}>{need.charityName}</h3>
             {need.status !== "open" && need.status !== "fully funded" ? (
-              <span className="shrink-0 rounded-full bg-[#0F1B2D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#C9A227]">{statusLabel[need.status]}</span>
+              <span className="shrink-0 rounded-full bg-[#0F1B2D] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#C9A227]">{need.receivedAt ? "Received" : statusLabel[need.status]}</span>
             ) : !need.isVisitorDemo ? (
               <span data-testid={"text-ref-" + need.id} className="shrink-0 rounded-full bg-[#F3ECDD] px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">{need.referenceCode}</span>
             ) : null}
@@ -53,10 +54,11 @@ export function NeedCard({ need, index }: { need: IftarNeed; index: number }) {
         </div>
       </div>
       <div className="mt-6">
+        {need.status === "delivered" && <DeliverySummary need={need} />}
         {full ? (
           <div className="flex items-center justify-between gap-3">
             {need.status === "delivered" ? (
-              <Link href={"/track/" + need.trackingToken} data-testid={"link-delivered-photo-" + need.id} className="text-sm font-semibold text-[#8A6C0E] hover:underline">Delivered ✓ — see photo</Link>
+              <Link href={"/track/" + need.trackingToken} data-testid={"link-delivered-photo-" + need.id} className="text-sm font-semibold text-[#8A6C0E] hover:underline">{need.receivedAt ? "Received ✓ — see photo" : "Delivered ✓ — see photo"}</Link>
             ) : fullyFunded ? <p className="flex items-center gap-2 text-sm font-semibold text-[#8A6C0E]" data-testid={"status-funded-" + need.id}>
               <Check className="h-4 w-4" /> Fully funded — <span dir="rtl" lang="ar" className="font-amiri text-base">الحمد لله</span>
             </p> : <p className="text-sm font-semibold text-muted-foreground" data-testid={"status-closed-" + need.id}>Funding closed</p>}

@@ -18,7 +18,7 @@ const cards = [
 const steps = [
   <>Open <b>Restaurant</b> → tap <b>"Try demo restaurant"</b> → <b>Accept</b> your personal demo request.</>,
   <>Tap <b>"Continue as donor →"</b> → fund meals on that exact request.</>,
-  <>Tap <b>"Continue as restaurant →"</b> → <b>Start cooking</b> → <b>Mark delivered</b> with a photo.</>,
+  <>Follow your highlighted reference. For all ten trays, tap <b>"Start cooking"</b>. For fewer trays, tap <b>"Close funding &amp; prepare"</b> on that same request. Then add the photo and mark it delivered.</>,
   <>Tap <b>"Continue as charity →"</b> → <b>Confirm received</b> → tap <b>"See the donor's timeline →"</b>.</>,
 ];
 
@@ -137,7 +137,7 @@ export default function Start() {
       <section className="mx-auto max-w-5xl px-5 -mt-10 relative z-10">
         <div className="grid grid-cols-3 rounded-[26px] border border-[#C9A227]/35 bg-card shadow-[var(--shadow-md)] divide-x divide-[#C9A227]/20">
           {[
-            { k: "meals", label: "People fed today", v: summary.data?.peopleFed },
+            { k: "meals", label: "People sponsored today", v: summary.data?.peopleFed },
             { k: "donors", label: "Donors today", v: summary.data?.donorsCount },
             { k: "needs", label: "Iftar requests fully funded", v: summary.data?.fullyFundedNeeds },
           ].map((s) => (

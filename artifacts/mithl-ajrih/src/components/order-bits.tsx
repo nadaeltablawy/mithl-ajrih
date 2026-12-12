@@ -1,4 +1,5 @@
 import type { IftarNeed } from "@workspace/api-client-react";
+import { egp, mealUnitLabel } from "@/lib/app";
 
 export function needStage(n: IftarNeed) {
   if (n.receivedAt) return "Received";
@@ -23,5 +24,17 @@ export function Progress({ need }: { need: IftarNeed }) {
       </div>
       <p className="mt-1.5 text-sm" data-testid={"text-funded-" + need.id}><span className="font-semibold tabular-nums">{fundedPeople}</span><span className="text-muted-foreground"> / {targetPeople} people funded</span></p>
     </div>
+  );
+}
+
+export function DeliverySummary({ need }: { need: IftarNeed }) {
+  const received = !!need.receivedAt;
+  const fundedAmount = need.mealsFunded * need.pricePerMeal;
+  const requestedAmount = need.mealsTarget * need.pricePerMeal;
+  const isPartial = need.mealsFunded < need.mealsTarget;
+  return (
+    <p className="mt-3 text-sm leading-relaxed" data-testid={"text-delivery-summary-" + need.id}>
+      {need.mealsFunded} {mealUnitLabel(need.mealName, need.mealsFunded)} {received ? "received" : "delivered"} for {need.mealsFunded * need.feeds} {need.mealsFunded * need.feeds === 1 ? "person" : "people"} · {egp(fundedAmount)} funded{isPartial ? ` of ${egp(requestedAmount)} requested` : ""}
+    </p>
   );
 }

@@ -7,7 +7,7 @@ import {
   getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, cancelNeed, signOut, type IftarNeed, type Kitchen,
 } from "@workspace/api-client-react";
 import { RoleGate, SpaceBanner, SpaceTag, Tabs, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, Skel } from "@/components/portal";
-import { StagePill, Progress } from "@/components/order-bits";
+import { DeliverySummary, StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { Reflection } from "@/components/reflection";
 import { egp, errorMessage, errorStatus, mealPriceUnitLabel } from "@/lib/app";
@@ -120,7 +120,7 @@ function NeedRow({ need, index, focused }: { need: IftarNeed; index: number; foc
             {need.mealName}
             {!need.isVisitorDemo && <span className="ml-2 text-xs font-medium tabular-nums text-muted-foreground" data-testid={"text-ref-" + need.id}>{need.referenceCode}</span>}
           </p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground"><ChefHat className="h-3.5 w-3.5 text-[#9A7B14]" />{need.restaurantName} · {egp(need.pricePerMeal)} / {mealPriceUnitLabel(need.mealName)} · {egp(need.pricePerMeal * need.mealsTarget)} total</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground"><ChefHat className="h-3.5 w-3.5 text-[#9A7B14]" />{need.restaurantName} · {egp(need.pricePerMeal)} / {mealPriceUnitLabel(need.mealName)}</p>
         </div>
         <StagePill need={need} />
       </div>
@@ -131,9 +131,9 @@ function NeedRow({ need, index, focused }: { need: IftarNeed; index: number; foc
       </div>
       {need.status === "awaiting restaurant" && <p className="mt-3 rounded-2xl bg-[#FBF5E4] px-4 py-2.5 text-sm">Waiting for {need.restaurantName} to accept</p>}
       {need.status === "declined" && <p className="mt-3 rounded-2xl bg-[#F3ECDD] px-4 py-2.5 text-sm" data-testid={"text-decline-" + need.id}>{need.restaurantName} declined{need.declineReason ? ": " + need.declineReason : "."} You can post again with another kitchen.</p>}
-      {need.mealsToCook != null && need.mealsToCook < need.mealsTarget && need.status !== "not funded" && <p className="mt-3 text-sm text-[#8A6C0E]">Funding closed early — {need.mealsToCook} meals will be cooked.</p>}
+      {need.mealsToCook != null && need.mealsToCook < need.mealsTarget && need.status !== "not funded" && need.status !== "delivered" && <p className="mt-3 text-sm text-[#8A6C0E]">Funding closed early — {need.mealsToCook} meals will be cooked.</p>}
       {need.note && need.status !== "awaiting restaurant" && need.note !== "Demo request — accept this to begin the judges' journey" && <p className="mt-2 text-sm italic">{need.note}</p>}
-      {need.status !== "awaiting restaurant" && need.status !== "declined" && need.status !== "cancelled" && <div className="mt-4"><Progress need={need} /></div>}
+      {need.status !== "awaiting restaurant" && need.status !== "declined" && need.status !== "cancelled" && <div className="mt-4"><Progress need={need} />{need.status === "delivered" && <DeliverySummary need={need} />}</div>}
       {need.photoUrl && <a href={need.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-4 block w-fit max-w-full">
         <img src={need.photoUrl} alt="Delivery proof" loading="lazy" data-testid={"img-photo-" + need.id} className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/25 object-contain" />
       </a>}

@@ -50,7 +50,7 @@ export default function Track() {
       : `${fundedPeople} of ${targetPeople} people funded so far.`;
 
   const cookingBody = cookingDone
-    ? "Your meals are being prepared."
+    ? n.status === "cooking" ? "Your meals are being prepared." : "The kitchen prepared your meals."
     : "Waiting for the kitchen to start.";
 
   const deliveredBody = deliveredDone

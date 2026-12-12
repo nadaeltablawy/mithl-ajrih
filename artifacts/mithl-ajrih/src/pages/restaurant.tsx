@@ -8,7 +8,7 @@ import {
   type IftarNeed, type Kitchen, type UploadInputContentType,
 } from "@workspace/api-client-react";
 import { RoleGate, SpaceBanner, SpaceTag, Tabs, Field, TextInput, ErrorNote, DashboardSkeleton } from "@/components/portal";
-import { StagePill, Progress } from "@/components/order-bits";
+import { DeliverySummary, StagePill, Progress } from "@/components/order-bits";
 import { GoldButton, GhostButton } from "@/components/layout";
 import { MenuEditor, blankMeal, draftFrom, toInputs, type MealDraft } from "@/components/menu-editor";
 import { egp, errorMessage, errorStatus, mealPriceUnitLabel, mealUnitLabel, peopleLabel } from "@/lib/app";
@@ -329,6 +329,7 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
     <article className={"rise rounded-[24px] border bg-card p-5 shadow-[var(--shadow)] " + (focused || order.isVisitorDemo ? "border-2 border-[#C9A227] shadow-[var(--shadow-md)]" : "border-[#C9A227]/30")} style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-order-" + order.id}>
       <Meta order={order} />
       <div className="mt-4"><Progress need={order} /></div>
+      {order.status === "delivered" && <DeliverySummary need={order} />}
       {order.photoUrl && <a href={order.photoUrl} target="_blank" rel="noreferrer" aria-label="Open delivery photo full size" className="mt-4 block w-fit max-w-full">
         <img src={order.photoUrl} alt="Delivery proof" loading="lazy" className="max-h-[220px] max-w-full rounded-2xl border border-[#C9A227]/25 object-contain" data-testid={"img-photo-" + order.id} />
       </a>}
@@ -365,7 +366,7 @@ function OrderRow({ order, index, focused, onDelivered, onContinueCharity, switc
         )}
         {order.status === "delivered" && (
           <div className="space-y-2.5">
-            <p className="text-sm text-muted-foreground">{order.receivedAt ? "The charity confirmed they received the meals." : "Delivered. Waiting for the charity to confirm."}</p>
+            {!order.receivedAt && <p className="text-sm text-muted-foreground">Waiting for the charity to confirm.</p>}
             {order.demoMode && !order.receivedAt && (
               <GoldButton type="button" onClick={() => onContinueCharity(order)} disabled={switchingRole} className="w-full" data-testid={"button-continue-charity-" + order.id}>
                 {switchingRole && <Loader2 className="h-4 w-4 animate-spin" />} Continue as charity →
