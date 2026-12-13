@@ -1,5 +1,6 @@
 import { pool } from "@workspace/db";
 import { hashPassword } from "./auth";
+import { DEMO_CHARITY_EMAIL, DEMO_RESTAURANT_EMAIL } from "./demoConstants";
 import {
   ACTIVE_CAPACITY_STATUSES,
   addCairoMinutes,
@@ -8,8 +9,7 @@ import {
   nextCairoDate,
 } from "./needs";
 
-export const DEMO_CHARITY_EMAIL = "charity@mithlajrih.demo";
-export const DEMO_RESTAURANT_EMAIL = "restaurant@mithlajrih.demo";
+export { DEMO_CHARITY_EMAIL, DEMO_RESTAURANT_EMAIL } from "./demoConstants";
 const DEMO_PASSWORD = "Ramadan2026!";
 const DEMO_DELIVERY_PHOTO_PATH = "/demo-delivery.jpg";
 const SEED_COOLDOWN_MS = 30_000;
@@ -129,15 +129,22 @@ async function runSeedToday(): Promise<void> {
     const restaurantIds: number[] = [];
     for (const r of restaurants) {
       const result = await client.query(
-        `INSERT INTO restaurants (name, neighborhood, meal_description, price_per_meal, daily_capacity)
-         VALUES ($1,$2,$3,$4,$5)
+        `INSERT INTO restaurants (name, neighborhood, meal_description, price_per_meal, daily_capacity, demo_mode)
+         VALUES ($1,$2,$3,$4,$5,true)
          ON CONFLICT (name) DO UPDATE SET
            neighborhood = CASE WHEN EXCLUDED.name = 'Al-Hara Grill' THEN EXCLUDED.neighborhood ELSE restaurants.neighborhood END,
            meal_description = CASE WHEN EXCLUDED.name = 'Al-Hara Grill' THEN EXCLUDED.meal_description ELSE restaurants.meal_description END,
            price_per_meal = CASE WHEN EXCLUDED.name = 'Al-Hara Grill' THEN EXCLUDED.price_per_meal ELSE restaurants.price_per_meal END,
-           daily_capacity = GREATEST(restaurants.daily_capacity, EXCLUDED.daily_capacity)
+           daily_capacity = GREATEST(restaurants.daily_capacity, EXCLUDED.daily_capacity),
+           demo_mode = CASE
+             WHEN EXISTS (
+               SELECT 1 FROM accounts a
+               WHERE a.restaurant_id = restaurants.id AND a.email <> $6
+             ) THEN false
+             ELSE true
+           END
          RETURNING id`,
-        r,
+        [...r, DEMO_RESTAURANT_EMAIL],
       );
       restaurantIds.push(result.rows[0].id);
     }
@@ -812,7 +819,10 @@ async function runSeedToday(): Promise<void> {
  * Reuses an in-progress personal request if one exists; creates a fresh
  * "awaiting restaurant" request if none exists or the previous one finished.
  */
-export async function ensureVisitorDemoRequest(visitorId: string): Promise<number | null> {
+export async function ensureVisitorDemoRequest(
+  visitorId: string,
+  selectedRestaurantId?: number,
+): Promise<number | null> {
   const date = cairoDate();
   const schedule = addCairoMinutes(240);
   const client = await pool.connect();
@@ -848,11 +858,13 @@ export async function ensureVisitorDemoRequest(visitorId: string): Promise<numbe
 
     const orgs = await client.query(
       `SELECT
-         (SELECT id FROM charities WHERE name = 'Al-Noor Community Kitchen' LIMIT 1) AS "charityId",
-         (SELECT id FROM restaurants WHERE name = 'Bait El Ful' LIMIT 1) AS "restaurantId"`,
+         (SELECT charity_id FROM accounts WHERE email = $1 LIMIT 1) AS "charityId",
+         (SELECT restaurant_id FROM accounts WHERE email = $2 LIMIT 1) AS "restaurantId"`,
+      [DEMO_CHARITY_EMAIL, DEMO_RESTAURANT_EMAIL],
     );
     const charityId = orgs.rows[0]?.charityId ? Number(orgs.rows[0].charityId) : null;
-    const restaurantId = orgs.rows[0]?.restaurantId ? Number(orgs.rows[0].restaurantId) : null;
+    const restaurantId = selectedRestaurantId
+      ?? (orgs.rows[0]?.restaurantId ? Number(orgs.rows[0].restaurantId) : null);
     if (!charityId || !restaurantId) {
       await client.query("COMMIT");
       return null;

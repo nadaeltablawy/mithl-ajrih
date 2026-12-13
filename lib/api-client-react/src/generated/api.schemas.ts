@@ -271,6 +271,13 @@ export const DemoInputRole = {
 
 export interface DemoInput {
   role: DemoInputRole;
+  /** @minimum 1 */
+  needId?: number;
+}
+
+export interface DemoRestaurantSelectionInput {
+  /** @minimum 1 */
+  restaurantId: number;
 }
 
 export interface Success {
@@ -333,10 +340,18 @@ export interface CharityDashboard {
   needs: IftarNeed[];
 }
 
+export interface DemoRestaurantOption {
+  id: number;
+  name: string;
+  neighborhood: string;
+  pendingRequestCount: number;
+}
+
 export interface RestaurantDashboard {
   account: Account;
   kitchen: Kitchen;
   orders: IftarNeed[];
+  demoRestaurants: DemoRestaurantOption[];
 }
 
 export interface DeliveryInput {

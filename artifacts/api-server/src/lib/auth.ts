@@ -2,11 +2,14 @@ import crypto from "node:crypto";
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { pool } from "@workspace/db";
+import { DEMO_RESTAURANT_EMAIL } from "./demoConstants";
+import { isDemoRestaurantId } from "./demoRestaurants";
 
 const scryptAsync = promisify(crypto.scrypt);
 const SESSION_COOKIE = "mithl_session";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const VISITOR_COOKIE = "mithl_visitor";
+const DEMO_RESTAURANT_COOKIE = "mithl_demo_restaurant";
 const VISITOR_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const VISITOR_ID_RE = /^[a-zA-Z0-9_-]{8,80}$/;
 
@@ -28,6 +31,26 @@ export function ensureVisitorId(req: Request, res: Response): string {
     maxAge: VISITOR_TTL_MS,
   });
   return created;
+}
+
+export function getDemoRestaurantSelection(req: Request): number | null {
+  const visitorId = getVisitorId(req);
+  const raw = req.cookies?.[DEMO_RESTAURANT_COOKIE];
+  if (!visitorId || typeof raw !== "string") return null;
+  const [savedVisitorId, idText, ...extra] = raw.split(":");
+  if (savedVisitorId !== visitorId || extra.length > 0 || !/^[1-9]\d*$/.test(idText ?? "")) return null;
+  const restaurantId = Number(idText);
+  return Number.isSafeInteger(restaurantId) ? restaurantId : null;
+}
+
+export function setDemoRestaurantSelection(res: Response, visitorId: string, restaurantId: number): void {
+  res.cookie(DEMO_RESTAURANT_COOKIE, `${visitorId}:${restaurantId}`, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: VISITOR_TTL_MS,
+  });
 }
 
 export interface SessionAccount {
@@ -157,6 +180,12 @@ export async function requireRole(
   if (account.role !== role) {
     res.status(403).json({ error: `This page is only for ${role} accounts.` });
     return null;
+  }
+  if (role === "restaurant" && account.email === DEMO_RESTAURANT_EMAIL) {
+    const selectedRestaurantId = getDemoRestaurantSelection(req);
+    if (selectedRestaurantId && await isDemoRestaurantId(selectedRestaurantId)) {
+      return { ...account, restaurantId: selectedRestaurantId };
+    }
   }
   return account;
 }

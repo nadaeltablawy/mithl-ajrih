@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import {
   GetRestaurantDashboardResponse,
+  SwitchDemoRestaurantBody,
   UpdateKitchenBody,
   UpdateKitchenResponse,
   AcceptOrderParams,
@@ -18,7 +19,7 @@ import {
   MarkDeliveredResponse,
 } from "@workspace/api-zod";
 import { isDemoNeed } from "@workspace/api-zod/demo";
-import { getVisitorId, requireRole, toPublicAccount } from "../lib/auth";
+import { ensureVisitorId, getVisitorId, requireRole, setDemoRestaurantSelection, toPublicAccount, type SessionAccount } from "../lib/auth";
 import {
   ACTIVE_CAPACITY_STATUSES,
   fetchKitchenWithMeals,
@@ -27,6 +28,7 @@ import {
   syncExpiredCutoffs,
 } from "../lib/needs";
 import { cairoDate, DEMO_RESTAURANT_EMAIL, seedToday } from "../lib/seed";
+import { listDemoRestaurants } from "../lib/demoRestaurants";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 
 const router: IRouter = Router();
@@ -34,27 +36,71 @@ const objectStorageService = new ObjectStorageService();
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+async function loadRestaurantDashboard(account: SessionAccount, visitorId: string | null) {
+  const date = cairoDate();
+  await syncExpiredCutoffs(date);
+  const isDemoRestaurant = account.email === DEMO_RESTAURANT_EMAIL;
+  const [kitchen, orders] = await Promise.all([
+    fetchKitchenWithMeals(account.restaurantId!, date, visitorId),
+    fetchRestaurantOrdersForDate(account.restaurantId!, date, visitorId, isDemoRestaurant),
+  ]);
+  if (!kitchen) return null;
+  const demoRestaurants = isDemoRestaurant && visitorId
+    ? await listDemoRestaurants(visitorId, date)
+    : [];
+  return {
+    account: toPublicAccount(account),
+    kitchen,
+    orders,
+    demoRestaurants,
+  };
+}
+
 router.get("/restaurant/dashboard", async (req, res): Promise<void> => {
   await seedToday();
   const account = await requireRole(req, res, "restaurant");
   if (!account || !account.restaurantId) return;
-  const date = cairoDate();
-  await syncExpiredCutoffs(date);
-  const visitorId = getVisitorId(req);
-  const isDemoRestaurant = account.email === DEMO_RESTAURANT_EMAIL;
-  const [kitchen, orders] = await Promise.all([
-    fetchKitchenWithMeals(account.restaurantId, date, visitorId),
-    fetchRestaurantOrdersForDate(account.restaurantId, date, visitorId, isDemoRestaurant),
-  ]);
-  if (!kitchen) {
+  const visitorId = getVisitorId(req) ?? (account.email === DEMO_RESTAURANT_EMAIL ? ensureVisitorId(req, res) : null);
+  const dashboard = await loadRestaurantDashboard(account, visitorId);
+  if (!dashboard) {
     res.status(404).json({ error: "Kitchen profile not found." });
     return;
   }
-  res.json(GetRestaurantDashboardResponse.parse({
-    account: toPublicAccount(account),
-    kitchen,
-    orders,
-  }));
+  res.json(GetRestaurantDashboardResponse.parse(dashboard));
+});
+
+router.post("/restaurant/demo-switch", async (req, res): Promise<void> => {
+  await seedToday();
+  const account = await requireRole(req, res, "restaurant");
+  if (!account || !account.restaurantId) return;
+  if (account.email !== DEMO_RESTAURANT_EMAIL) {
+    res.status(403).json({ error: "Only the demo restaurant can switch kitchens." });
+    return;
+  }
+
+  const parsed = SwitchDemoRestaurantBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Choose a demo restaurant." });
+    return;
+  }
+  const visitorId = ensureVisitorId(req, res);
+  const date = cairoDate();
+  const options = await listDemoRestaurants(visitorId, date);
+  if (!options.some((restaurant) => restaurant.id === parsed.data.restaurantId)) {
+    res.status(404).json({ error: "This demo restaurant is not available." });
+    return;
+  }
+
+  setDemoRestaurantSelection(res, visitorId, parsed.data.restaurantId);
+  const dashboard = await loadRestaurantDashboard(
+    { ...account, restaurantId: parsed.data.restaurantId },
+    visitorId,
+  );
+  if (!dashboard) {
+    res.status(404).json({ error: "Kitchen profile not found." });
+    return;
+  }
+  res.json(GetRestaurantDashboardResponse.parse(dashboard));
 });
 
 router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
@@ -125,10 +171,10 @@ router.patch("/restaurant/kitchen", async (req, res): Promise<void> => {
       `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1
-         AND demo_visitor_id IS NULL
+         AND (demo_visitor_id IS NULL OR demo_visitor_id = $4)
          AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
          AND status = ANY($3::text[])`,
-      [account.restaurantId, date, ACTIVE_CAPACITY_STATUSES],
+      [account.restaurantId, date, ACTIVE_CAPACITY_STATUSES, getVisitorId(req)],
     );
     const booked = Number(bookedRes.rows[0].booked);
     if (input.dailyCapacity < booked) {

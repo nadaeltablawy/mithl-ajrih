@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MapPin, Clock, ChefHat, CheckCheck, ArrowUpRight, Soup, Plus, Sparkles, Hourglass, ListChecks } from "lucide-react";
 import {
   useGetCharityDashboard, getGetCharityDashboardQueryKey, useListAvailableRestaurants, getListAvailableRestaurantsQueryKey,
-  getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, cancelNeed, signOut, type IftarNeed, type Kitchen,
+  getListNeedsQueryKey, getGetAccountQueryKey, postNeed, confirmReceived, cancelNeed, signOut, demoSignIn, type IftarNeed, type Kitchen,
 } from "@workspace/api-client-react";
 import { RoleGate, SpaceBanner, SpaceTag, Tabs, VerifiedBadge, Field, TextInput, TextArea, ErrorNote, DashboardSkeleton, Skel } from "@/components/portal";
 import { DeliverySummary, StagePill, Progress } from "@/components/order-bits";
@@ -94,6 +94,20 @@ function NeedRow({ need, index, focused }: { need: IftarNeed; index: number; foc
     setBusy("");
     navigate("/track/" + need.trackingToken);
   };
+  const continueAsRestaurant = async () => {
+    if (busy) return;
+    setBusy("restaurant");
+    setErr("");
+    try {
+      const account = await demoSignIn({ role: "restaurant", needId: need.id });
+      swap(account);
+      navigate(`/restaurant?tab=requests&focus=${need.id}`);
+    } catch (error) {
+      setErr(errorMessage(error));
+    } finally {
+      setBusy("");
+    }
+  };
   const canCancel = need.status === "awaiting restaurant" || (need.status === "open" && need.mealsFunded === 0);
   const inactive = need.status === "declined" || need.status === "cancelled" || need.status === "not funded";
   return (
@@ -121,6 +135,18 @@ function NeedRow({ need, index, focused }: { need: IftarNeed; index: number; foc
         <span className="flex items-center gap-1.5"><Hourglass className="h-3.5 w-3.5" />{need.status === "awaiting restaurant" ? "Funding starts after acceptance" : need.fundingClosed ? "Funding closed" : need.demoMode ? "Funding closes " + need.fundingClosesAt : "Funding closes at " + need.fundingClosesAt}</span>
       </div>
       {need.status === "awaiting restaurant" && <p className="mt-3 rounded-2xl bg-[#FBF5E4] px-4 py-2.5 text-sm">Waiting for {need.restaurantName} to accept</p>}
+      {need.isVisitorDemo && need.demoMode && need.status === "awaiting restaurant" && (
+        <GoldButton
+          type="button"
+          onClick={continueAsRestaurant}
+          disabled={!!busy}
+          className="mt-3"
+          data-testid={"button-continue-restaurant-" + need.id}
+        >
+          {busy === "restaurant" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUpRight className="h-4 w-4" />}
+          Continue as restaurant →
+        </GoldButton>
+      )}
       {need.status === "declined" && <p className="mt-3 rounded-2xl bg-[#F3ECDD] px-4 py-2.5 text-sm" data-testid={"text-decline-" + need.id}>{need.restaurantName} declined{need.declineReason ? ": " + need.declineReason : "."} You can post again with another kitchen.</p>}
       {need.mealsToCook != null && need.mealsToCook < need.mealsTarget && need.status !== "not funded" && need.status !== "delivered" && <p className="mt-3 text-sm text-[#8A6C0E]">Funding closed early — {need.mealsToCook} meals will be cooked.</p>}
       {need.note && need.status !== "awaiting restaurant" && need.note !== "Demo request — accept this to begin the judges' journey" && <p className="mt-2 text-sm italic">{need.note}</p>}

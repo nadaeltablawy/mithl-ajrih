@@ -10,7 +10,7 @@ import {
   ConfirmReceivedParams,
   ConfirmReceivedResponse,
 } from "@workspace/api-zod";
-import { getVisitorId, requireRole, toPublicAccount } from "../lib/auth";
+import { ensureVisitorId, getVisitorId, requireRole, toPublicAccount } from "../lib/auth";
 import {
   ACTIVE_CAPACITY_STATUSES,
   fetchAvailableKitchens,
@@ -24,7 +24,7 @@ import {
   nextCairoDate,
   syncExpiredCutoffs,
 } from "../lib/needs";
-import { cairoDate, seedToday } from "../lib/seed";
+import { cairoDate, DEMO_CHARITY_EMAIL, seedToday } from "../lib/seed";
 
 const router: IRouter = Router();
 
@@ -45,7 +45,7 @@ router.get("/charity/dashboard", async (req, res): Promise<void> => {
   const needs = await fetchCharityNeeds(
     account.charityId,
     visitorId,
-    account.email === "charity@mithlajrih.demo" ? 5 : undefined,
+    account.email === DEMO_CHARITY_EMAIL ? 5 : undefined,
   );
   res.json(GetCharityDashboardResponse.parse({
     account: toPublicAccount(account),
@@ -65,7 +65,8 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
   }
   const input = parsed.data;
   const date = cairoDate();
-  const demoMode = account.email === "charity@mithlajrih.demo";
+  const demoMode = account.email === DEMO_CHARITY_EMAIL;
+  const demoVisitorId = demoMode ? getVisitorId(req) ?? ensureVisitorId(req, res) : null;
   const nowMin = cairoNowMinutes();
   const [requestedHour, requestedMinute] = input.deliveryTime.split(":").map(Number);
   const requestedMin = requestedHour * 60 + requestedMinute;
@@ -114,10 +115,10 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
        `SELECT COALESCE(SUM(COALESCE(meals_to_cook, meals_target)), 0)::int AS booked
        FROM iftar_needs
        WHERE restaurant_id = $1
-         AND demo_visitor_id IS NULL
+         AND (demo_visitor_id IS NULL OR demo_visitor_id = $4)
          AND (date = $2 OR (demo_mode = true AND date BETWEEN $2::date AND $2::date + 14))
          AND status = ANY($3::text[])`,
-      [input.restaurantId, deliveryDate, ACTIVE_CAPACITY_STATUSES],
+      [input.restaurantId, deliveryDate, ACTIVE_CAPACITY_STATUSES, demoVisitorId],
     );
     const booked = Number(bookedRes.rows[0].booked);
     const remaining = Number(restaurant.daily_capacity) - booked;
@@ -136,9 +137,9 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
       `INSERT INTO iftar_needs (
          charity_id, restaurant_id, meal_option_id, meal_name, meal_description,
           date, meals_target, meals_funded, feeds, price_per_meal,
-         delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode
+           delivery_place, delivery_time, delivery_time_hhmm, note, status, demo_mode, demo_visitor_id
        )
-        VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,'awaiting restaurant',$14) RETURNING id`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,'awaiting restaurant',$14,$15) RETURNING id`,
       [
         account.charityId,
         input.restaurantId,
@@ -154,6 +155,7 @@ router.post("/charity/needs", async (req, res): Promise<void> => {
         input.deliveryTime,
         input.note.trim(),
         demoMode,
+        demoVisitorId,
       ],
     );
     await client.query("COMMIT");

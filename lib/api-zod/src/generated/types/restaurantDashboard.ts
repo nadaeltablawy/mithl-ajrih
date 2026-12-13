@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Account } from './account';
+import type { DemoRestaurantOption } from './demoRestaurantOption';
 import type { IftarNeed } from './iftarNeed';
 import type { Kitchen } from './kitchen';
 
@@ -13,4 +14,5 @@ export interface RestaurantDashboard {
   account: Account;
   kitchen: Kitchen;
   orders: IftarNeed[];
+  demoRestaurants: DemoRestaurantOption[];
 }

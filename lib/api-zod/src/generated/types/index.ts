@@ -15,6 +15,8 @@ export * from './declineInput';
 export * from './deliveryInput';
 export * from './demoInput';
 export * from './demoInputRole';
+export * from './demoRestaurantOption';
+export * from './demoRestaurantSelectionInput';
 export * from './donationInput';
 export * from './donationInputDedicationType';
 export * from './donationReceipt';

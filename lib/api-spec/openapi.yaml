@@ -136,6 +136,20 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RestaurantDashboard" }
+  /restaurant/demo-switch:
+    post:
+      operationId: switchDemoRestaurant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DemoRestaurantSelectionInput" }
+      responses:
+        "200":
+          description: Switched demo restaurant and returned its dashboard
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RestaurantDashboard" }
   /restaurant/kitchen:
     patch:
       operationId: updateKitchen
@@ -498,6 +512,12 @@ components:
       required: [role]
       properties:
         role: { type: string, enum: [charity, restaurant] }
+        needId: { type: integer, minimum: 1 }
+    DemoRestaurantSelectionInput:
+      type: object
+      required: [restaurantId]
+      properties:
+        restaurantId: { type: integer, minimum: 1 }
     Success:
       type: object
       required: [ok]
@@ -551,13 +571,24 @@ components:
           items: { $ref: "#/components/schemas/IftarNeed" }
     RestaurantDashboard:
       type: object
-      required: [account, kitchen, orders]
+      required: [account, kitchen, orders, demoRestaurants]
       properties:
         account: { $ref: "#/components/schemas/Account" }
         kitchen: { $ref: "#/components/schemas/Kitchen" }
         orders:
           type: array
           items: { $ref: "#/components/schemas/IftarNeed" }
+        demoRestaurants:
+          type: array
+          items: { $ref: "#/components/schemas/DemoRestaurantOption" }
+    DemoRestaurantOption:
+      type: object
+      required: [id, name, neighborhood, pendingRequestCount]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        neighborhood: { type: string }
+        pendingRequestCount: { type: integer }
     DeliveryInput:
       type: object
       required: [objectPath]

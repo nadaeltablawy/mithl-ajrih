@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MapPin, Clock, Flame, Camera, ArrowUpRight, ClipboardList, Save, Check, X, Inbox, Lock, Sparkles } from "lucide-react";
 import {
   useGetRestaurantDashboard, getGetRestaurantDashboardQueryKey, getGetAccountQueryKey, getListAvailableRestaurantsQueryKey, getListNeedsQueryKey,
-  updateKitchen, acceptOrder, declineOrder, closeFundingEarly, startCooking, markDelivered, requestUploadUrl, signOut, demoSignIn,
+  updateKitchen, acceptOrder, declineOrder, closeFundingEarly, startCooking, markDelivered, requestUploadUrl, switchDemoRestaurant, signOut, demoSignIn,
   type IftarNeed, type Kitchen, type UploadInputContentType,
 } from "@workspace/api-client-react";
 import { isDemoNeed } from "@workspace/api-zod/demo";
@@ -37,10 +37,26 @@ function Dashboard() {
   const [acceptedBanner, setAcceptedBanner] = useState<IftarNeed | null>(null);
   const [deliveredBanner, setDeliveredBanner] = useState<IftarNeed | null>(null);
   const [switchingRole, setSwitchingRole] = useState(false);
+  const [switchingRestaurant, setSwitchingRestaurant] = useState(false);
+  const [restaurantSwitchError, setRestaurantSwitchError] = useState("");
   const inited = useRef(false);
   const dash = useGetRestaurantDashboard({ query: { queryKey: getGetRestaurantDashboardQueryKey(), refetchInterval: 20000 } });
   useEffect(() => { if (errorStatus(dash.error) === 401 || errorStatus(dash.error) === 403) qc.invalidateQueries({ queryKey: getGetAccountQueryKey() }); }, [dash.error, qc]);
   const reqCount = dash.data?.orders.filter((o) => o.status === "awaiting restaurant").length;
+  const selectRestaurant = async (event: ChangeEvent<HTMLSelectElement>) => {
+    const restaurantId = Number(event.target.value);
+    if (!Number.isSafeInteger(restaurantId) || switchingRestaurant) return;
+    setSwitchingRestaurant(true);
+    setRestaurantSwitchError("");
+    try {
+      const updated = await switchDemoRestaurant({ restaurantId });
+      qc.setQueryData(getGetRestaurantDashboardQueryKey(), updated);
+    } catch (error) {
+      setRestaurantSwitchError(errorMessage(error));
+    } finally {
+      setSwitchingRestaurant(false);
+    }
+  };
   useEffect(() => {
     if (inited.current || reqCount == null) return;
     inited.current = true;
@@ -76,7 +92,7 @@ function Dashboard() {
 
   if (dash.isLoading) return <DashboardSkeleton />;
   if (dash.isError || !dash.data) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorNote message={errorMessage(dash.error)} onRetry={() => dash.refetch()} /></div>;
-  const { account, kitchen, orders } = dash.data;
+  const { kitchen, orders, demoRestaurants } = dash.data;
   const pct = Math.min(100, Math.round((kitchen.booked / Math.max(1, kitchen.dailyCapacity)) * 100));
   const requests = orders.filter((o) => o.status === "awaiting restaurant");
   const active = orders.filter((o) => ACTIVE.includes(o.status));
@@ -84,7 +100,30 @@ function Dashboard() {
   return (
     <div className="overflow-x-clip">
       <SpaceBanner role="restaurant">
-        <SpaceTag role="restaurant">Restaurant · <span data-testid="text-org-name" className="mx-1">{account.organizationName}</span> · {account.neighborhood}</SpaceTag>
+        <div className="flex flex-wrap items-center gap-3">
+          <SpaceTag role="restaurant">Restaurant · <span data-testid="text-org-name" className="mx-1">{kitchen.name}</span> · {kitchen.neighborhood}</SpaceTag>
+          {demoRestaurants.length > 0 && (
+            <label className="flex max-w-full flex-wrap items-center gap-2 text-xs text-[#FAF6EE]/80">
+              <span>Switch restaurant</span>
+              <select
+                value={String(kitchen.id)}
+                onChange={selectRestaurant}
+                disabled={switchingRestaurant}
+                aria-label="Switch restaurant"
+                data-testid="select-demo-restaurant"
+                className="max-w-full rounded-xl border border-[#FAF6EE]/30 bg-[#0F1B2D] px-3 py-2 text-sm text-[#FAF6EE] disabled:opacity-60"
+              >
+                {demoRestaurants.map((restaurant) => (
+                  <option key={restaurant.id} value={String(restaurant.id)}>
+                    {restaurant.name} · {restaurant.neighborhood} · {restaurant.pendingRequestCount} pending {restaurant.pendingRequestCount === 1 ? "request" : "requests"}
+                  </option>
+                ))}
+              </select>
+              {switchingRestaurant && <Loader2 className="h-4 w-4 animate-spin" aria-label="Switching restaurant" />}
+            </label>
+          )}
+        </div>
+        {restaurantSwitchError && <p role="alert" className="mt-2 text-sm text-[#FAF6EE]">{restaurantSwitchError}</p>}
         <p className="mt-4 text-base sm:text-lg" data-testid="text-capacity">Today: <span className="font-semibold text-[#C9A227] tabular-nums">{kitchen.booked}</span> of <span className="tabular-nums">{kitchen.dailyCapacity}</span> meals booked</p>
         <div className="mt-3 h-2 max-w-md overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#C9A227] transition-[width] duration-1000" style={{ width: pct + "%" }} /></div>
       </SpaceBanner>
@@ -117,12 +156,12 @@ function Dashboard() {
           { id: "orders", testId: "tab-orders", label: "Today's orders" },
           { id: "kitchen", testId: "tab-kitchen", label: "My kitchen" },
         ]} />
-        {tab === "kitchen" && <KitchenForm kitchen={kitchen} />}
+        {tab === "kitchen" && <KitchenForm key={kitchen.id} kitchen={kitchen} />}
         {tab === "requests" && (
           <section className="space-y-4">
             {requests.length === 0 ? (
               <div className="rounded-[22px] border border-dashed border-[#B5533C]/40 px-5 py-6 text-sm text-muted-foreground flex items-center gap-3" data-testid="empty-requests"><Inbox className="h-5 w-5 shrink-0 text-[#B5533C]" /> No requests waiting. Charities' bookings land here first.</div>
-            ) : requests.map((o, i) => <RequestRow key={o.id} order={o} index={i} onAccepted={(accepted) => { if (accepted.demoMode) setAcceptedBanner(accepted); }} />)}
+            ) : requests.map((o, i) => <RequestRow key={o.id} order={o} index={i} focused={focusId === o.id} onAccepted={(accepted) => { if (accepted.demoMode) setAcceptedBanner(accepted); }} />)}
           </section>
         )}
         {tab === "orders" && (
@@ -237,7 +276,7 @@ function Meta({ order }: { order: IftarNeed }) {
   );
 }
 
-function RequestRow({ order, index, onAccepted }: { order: IftarNeed; index: number; onAccepted: (o: IftarNeed) => void }) {
+function RequestRow({ order, index, focused, onAccepted }: { order: IftarNeed; index: number; focused?: boolean; onAccepted: (o: IftarNeed) => void }) {
   const { patch, refresh } = useOrderPatch();
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -252,7 +291,7 @@ function RequestRow({ order, index, onAccepted }: { order: IftarNeed; index: num
     } catch (e) { setErr(errorMessage(e)); if (errorStatus(e) === 409) refresh(); } finally { setBusy(""); }
   };
   return (
-    <article className="rise rounded-[24px] border-2 border-[#C9A227]/60 bg-[#FFFDF8] p-5 shadow-[var(--shadow-md)]" style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-request-" + order.id}>
+    <article className={"rise rounded-[24px] bg-[#FFFDF8] p-5 shadow-[var(--shadow-md)] " + (focused ? "border-4 border-[#C9A227]" : "border-2 border-[#C9A227]/60")} style={{ animationDelay: index * 70 + "ms" }} data-testid={"card-request-" + order.id}>
       <Meta order={order} />
        <p className="mt-3 text-sm"><span className="text-2xl font-semibold tabular-nums">{order.mealsTarget}</span> <span className="text-muted-foreground">{mealUnitLabel(order.mealName, order.mealsTarget)} · {peopleLabel(order.mealsTarget * order.feeds)} requested</span></p>
       {declining ? (

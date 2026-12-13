@@ -16,11 +16,14 @@ import {
   deleteSessionRow,
   ensureVisitorId,
   getSessionAccount,
+  getDemoRestaurantSelection,
   hashPassword,
   toPublicAccount,
   verifyPassword,
+  setDemoRestaurantSelection,
 } from "../lib/auth";
 import { DEMO_CHARITY_EMAIL, DEMO_RESTAURANT_EMAIL, ensureVisitorDemoRequest, seedToday } from "../lib/seed";
+import { getDemoNeedRestaurantId, isDemoRestaurantId } from "../lib/demoRestaurants";
 
 const router: IRouter = Router();
 
@@ -167,7 +170,8 @@ router.post("/auth/demo", async (req, res): Promise<void> => {
   const email = parsed.data.role === "charity" ? DEMO_CHARITY_EMAIL : DEMO_RESTAURANT_EMAIL;
   const result = await pool.query(
     `SELECT a.id, a.role, a.organization_name AS "organizationName", a.contact_person AS "contactPerson",
-        a.email, a.phone, a.neighborhood, COALESCE(c.verified, true) AS verified
+        a.email, a.phone, a.neighborhood, a.restaurant_id AS "restaurantId",
+        COALESCE(c.verified, true) AS verified
       FROM accounts a
       LEFT JOIN charities c ON c.id = a.charity_id
       WHERE a.email = $1`,
@@ -178,11 +182,29 @@ router.post("/auth/demo", async (req, res): Promise<void> => {
     return;
   }
   const row = result.rows[0];
+  if (parsed.data.role === "charity" && parsed.data.needId != null) {
+    res.status(400).json({ error: "A restaurant request can only be used when continuing as restaurant." });
+    return;
+  }
+  const visitorId = ensureVisitorId(req, res);
+  let selectedRestaurantId: number | null = null;
+  if (parsed.data.role === "restaurant") {
+    const previousSelection = getDemoRestaurantSelection(req);
+    selectedRestaurantId = parsed.data.needId != null
+      ? await getDemoNeedRestaurantId(parsed.data.needId, visitorId)
+      : previousSelection && await isDemoRestaurantId(previousSelection)
+        ? previousSelection
+        : Number(row.restaurantId) || null;
+    if (!selectedRestaurantId || !await isDemoRestaurantId(selectedRestaurantId)) {
+      res.status(404).json({ error: "This demo restaurant is not available." });
+      return;
+    }
+  }
   await deleteSessionRow(req);
   await createSession(res, row.id);
   if (parsed.data.role === "restaurant") {
-    const visitorId = ensureVisitorId(req, res);
-    await ensureVisitorDemoRequest(visitorId);
+    setDemoRestaurantSelection(res, visitorId, selectedRestaurantId!);
+    if (parsed.data.needId == null) await ensureVisitorDemoRequest(visitorId, selectedRestaurantId!);
   }
   res.json(DemoSignInResponse.parse({
     id: row.id,

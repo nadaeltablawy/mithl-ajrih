@@ -9,4 +9,6 @@ import type { DemoInputRole } from './demoInputRole';
 
 export interface DemoInput {
   role: DemoInputRole;
+  /** @minimum 1 */
+  needId?: number;
 }

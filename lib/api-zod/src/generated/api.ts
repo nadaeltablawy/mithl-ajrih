@@ -86,8 +86,13 @@ export const SignInResponse = zod.object({
 })
 
 
+export const demoSignInBodyNeedIdMin = 1;
+
+
+
 export const DemoSignInBody = zod.object({
-  "role": zod.enum(['charity', 'restaurant'])
+  "role": zod.enum(['charity', 'restaurant']),
+  "needId": zod.int().min(demoSignInBodyNeedIdMin).optional()
 })
 
 export const DemoSignInResponse = zod.object({
@@ -445,6 +450,104 @@ export const GetRestaurantDashboardResponse = zod.object({
   "cookingAt": zod.string().nullable(),
   "deliveredAt": zod.string().nullable(),
   "receivedAt": zod.string().nullable()
+})),
+  "demoRestaurants": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "neighborhood": zod.string(),
+  "pendingRequestCount": zod.int()
+}))
+})
+
+
+export const switchDemoRestaurantBodyRestaurantIdMin = 1;
+
+
+
+export const SwitchDemoRestaurantBody = zod.object({
+  "restaurantId": zod.int().min(switchDemoRestaurantBodyRestaurantIdMin)
+})
+
+export const switchDemoRestaurantResponseKitchenMealsItemFeedsMin = 1;
+
+export const switchDemoRestaurantResponseOrdersItemFeedsMin = 1;
+
+
+
+export const SwitchDemoRestaurantResponse = zod.object({
+  "account": zod.object({
+  "id": zod.int(),
+  "role": zod.enum(['charity', 'restaurant']),
+  "organizationName": zod.string(),
+  "contactPerson": zod.string(),
+  "email": zod.string(),
+  "phone": zod.string().nullish(),
+  "neighborhood": zod.string(),
+  "verified": zod.boolean()
+}),
+  "kitchen": zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "neighborhood": zod.string(),
+  "dailyCapacity": zod.int(),
+  "booked": zod.int(),
+  "remainingCapacity": zod.int(),
+  "minPrice": zod.int().nullable(),
+  "meals": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "pricePerMeal": zod.int(),
+  "feeds": zod.int().min(switchDemoRestaurantResponseKitchenMealsItemFeedsMin),
+  "photoUrl": zod.string().nullable()
+}))
+}),
+  "orders": zod.array(zod.object({
+  "id": zod.int(),
+  "referenceCode": zod.string(),
+  "isVisitorDemo": zod.boolean(),
+  "charityName": zod.string(),
+  "neighborhood": zod.string(),
+  "description": zod.string(),
+  "logoInitial": zod.string(),
+  "verified": zod.boolean(),
+  "restaurantName": zod.string(),
+  "mealOptionId": zod.int().nullable(),
+  "mealName": zod.string(),
+  "mealDescription": zod.string(),
+  "pricePerMeal": zod.int(),
+  "dailyCapacity": zod.int(),
+  "date": zod.string(),
+  "mealsTarget": zod.int(),
+  "mealsFunded": zod.int(),
+  "mealsToCook": zod.int().nullable(),
+  "feeds": zod.int().min(switchDemoRestaurantResponseOrdersItemFeedsMin),
+  "deliveryPlace": zod.string(),
+  "deliveryTime": zod.string(),
+  "deliveryTimeHhmm": zod.string(),
+  "fundingClosesAt": zod.string(),
+  "fundingClosed": zod.boolean(),
+  "demoMode": zod.boolean(),
+  "demoMinutesUntilDelivery": zod.int().nullable(),
+  "note": zod.string(),
+  "status": zod.enum(['awaiting restaurant', 'open', 'fully funded', 'ready to cook', 'cooking', 'delivered', 'declined', 'cancelled', 'not funded']),
+  "declineReason": zod.string().nullable(),
+  "photoUrl": zod.string().nullable(),
+  "photoIsSample": zod.boolean(),
+  "mealPhotoUrl": zod.string().nullable(),
+  "trackingToken": zod.string(),
+  "acceptedAt": zod.string().nullable(),
+  "fundedAt": zod.string().nullable(),
+  "fundingClosedAt": zod.string().nullable(),
+  "cookingAt": zod.string().nullable(),
+  "deliveredAt": zod.string().nullable(),
+  "receivedAt": zod.string().nullable()
+})),
+  "demoRestaurants": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "neighborhood": zod.string(),
+  "pendingRequestCount": zod.int()
 }))
 })
 

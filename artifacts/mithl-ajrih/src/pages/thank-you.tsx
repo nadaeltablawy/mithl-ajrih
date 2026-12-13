@@ -39,7 +39,7 @@ export default function ThankYou() {
     if (switching) return;
     setSwitching(true);
     try {
-      const account = await demoSignIn({ role: "restaurant" });
+      const account = await demoSignIn({ role: "restaurant", needId: receipt.needId });
       swap(account);
       navigate(`/restaurant?tab=orders&focus=${receipt.needId}`);
     } catch (e) {

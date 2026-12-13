@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, check } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 
@@ -9,6 +9,7 @@ export const restaurantsTable = pgTable("restaurants", {
   mealDescription: text("meal_description").notNull(),
   pricePerMeal: integer("price_per_meal").notNull(),
   dailyCapacity: integer("daily_capacity").notNull(),
+  demoMode: boolean("demo_mode").notNull().default(false),
 }, (t) => [
   check("restaurant_positive_price", sql`${t.pricePerMeal} > 0`),
   check("restaurant_positive_capacity", sql`${t.dailyCapacity} > 0`),

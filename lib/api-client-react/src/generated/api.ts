@@ -32,6 +32,7 @@ import type {
   DeclineInput,
   DeliveryInput,
   DemoInput,
+  DemoRestaurantSelectionInput,
   DonationInput,
   DonationReceipt,
   HealthStatus,
@@ -946,6 +947,74 @@ export function useGetRestaurantDashboard<TData = Awaited<ReturnType<typeof getR
 
 
 
+
+export const getSwitchDemoRestaurantUrl = () => {
+
+
+
+
+  return `/api/restaurant/demo-switch`
+}
+
+export const switchDemoRestaurant = async (demoRestaurantSelectionInput: DemoRestaurantSelectionInput, options?: Parameters<typeof customFetch>[1]): Promise<RestaurantDashboard> => {
+
+  return customFetch<RestaurantDashboard>(getSwitchDemoRestaurantUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(demoRestaurantSelectionInput)
+  }
+);}
+
+
+
+
+
+export const getSwitchDemoRestaurantMutationKey = () => ['switchDemoRestaurant'] as const;
+
+export const getSwitchDemoRestaurantMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof switchDemoRestaurant>>, TError,SwitchDemoRestaurantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof switchDemoRestaurant>>, TError,SwitchDemoRestaurantMutationVariables, TContext> => {
+
+const mutationKey = getSwitchDemoRestaurantMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof switchDemoRestaurant>>, SwitchDemoRestaurantMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  switchDemoRestaurant(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SwitchDemoRestaurantMutationResult = NonNullable<Awaited<ReturnType<typeof switchDemoRestaurant>>>
+    export type SwitchDemoRestaurantMutationBody = BodyType<DemoRestaurantSelectionInput>
+    export type SwitchDemoRestaurantMutationError = ErrorType<unknown>
+    export type SwitchDemoRestaurantMutationVariables = {data: BodyType<DemoRestaurantSelectionInput>}
+
+    export const useSwitchDemoRestaurant = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof switchDemoRestaurant>>, TError,SwitchDemoRestaurantMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof switchDemoRestaurant>>,
+        TError,
+        SwitchDemoRestaurantMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSwitchDemoRestaurantMutationOptions(options), queryClient);
+    }
 
 export const getUpdateKitchenUrl = () => {
 
