@@ -35,10 +35,10 @@ Each browser gets its own private demo request.
 - Per-visitor demo isolation and a restaurant switcher in demo mode
 
 ## Built with
-Replit (React + Tailwind, Express, PostgreSQL + Drizzle, Zod, OpenAPI codegen). AI help from Claude and ChatGPT for product requirements, design review and testing. Demo video made with Clueso. Fonts: Reem Kufi, Amiri, Inter.
+Replit (React + Tailwind, Express, PostgreSQL + Drizzle, Zod, OpenAPI codegen). AI help from Claude and ChatGPT for product requirements, design review and testing.
 
 ## Notes
 All charities, restaurants and orders are fictional. Payments are simulated, and meal images are illustrative.
 
 ## What's next
-Pilot with real charities and restaurants in Cairo, integrate a payment provider, verify organizations, and let charities report delivery issues.
+- Explore integrating with existing food or grocery delivery apps, so their users can give iftar in a tap and their restaurant and delivery networks can fulfil it.
