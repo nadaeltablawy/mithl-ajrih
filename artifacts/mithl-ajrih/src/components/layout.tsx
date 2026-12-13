@@ -71,7 +71,9 @@ function SignOutButton() {
     catch { toast({ title: "Couldn't sign out", description: "Please try again.", variant: "destructive" }); }
     finally { setBusy(false); }
   };
-  return <button onClick={out} disabled={busy} data-testid="button-sign-out" aria-label={busy ? "Signing out" : "Sign out"} title={s.account.organizationName} className={quiet + " px-2 sm:px-3 disabled:opacity-50"}>
+  const demoAccount = s.account.email.endsWith(".demo");
+  const signOutLabel = demoAccount ? "Sign out of demo" : `Sign out of ${s.account.organizationName}`;
+  return <button onClick={out} disabled={busy} data-testid="button-sign-out" aria-label={busy ? "Signing out" : signOutLabel} title={busy ? "Signing out" : signOutLabel} className={quiet + " px-2 sm:px-3 disabled:opacity-50"}>
     <LogOut aria-hidden="true" className="h-4 w-4 sm:hidden" />
     <span className="hidden sm:inline">{busy ? "Signing out" : "Sign out"}</span>
   </button>;

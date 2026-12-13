@@ -14,16 +14,13 @@ export async function listDemoRestaurants(
   const result = await pool.query(
     `SELECT r.id, r.name, r.neighborhood,
         COUNT(n.id) FILTER (
-          WHERE n.status = 'awaiting restaurant' AND n.demo_visitor_id = $2
-        )::int AS "visitorPending",
-        COUNT(n.id) FILTER (
-          WHERE n.status = 'awaiting restaurant' AND n.demo_visitor_id IS NULL
-        )::int AS "seededPending"
+          WHERE n.status = 'awaiting restaurant'
+        )::int AS "visitorPending"
      FROM restaurants r
      LEFT JOIN iftar_needs n ON n.restaurant_id = r.id
        AND n.demo_mode = true
        AND (n.date = $1 OR n.date BETWEEN $1::date AND $1::date + 14)
-       AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $2)
+       AND n.demo_visitor_id = $2
      WHERE r.demo_mode = true
      GROUP BY r.id
      ORDER BY r.name`,
@@ -31,12 +28,11 @@ export async function listDemoRestaurants(
   );
 
   return result.rows.map((row) => {
-    const visitorPending = Number(row.visitorPending);
     return {
       id: Number(row.id),
       name: String(row.name),
       neighborhood: String(row.neighborhood),
-      pendingRequestCount: visitorPending > 0 ? visitorPending : Number(row.seededPending),
+      pendingRequestCount: Number(row.visitorPending),
     };
   });
 }

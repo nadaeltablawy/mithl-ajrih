@@ -3,7 +3,9 @@ import { Readable } from "node:stream";
 import { pool } from "@workspace/db";
 import { RequestUploadUrlBody, RequestUploadUrlResponse } from "@workspace/api-zod";
 import { isDemoNeed } from "@workspace/api-zod/demo";
-import { requireRole } from "../lib/auth";
+import { getVisitorId, requireRole } from "../lib/auth";
+import { canManageRestaurantOrder } from "../lib/restaurantAuthorization";
+import { DEMO_RESTAURANT_EMAIL } from "../lib/demoConstants";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 import { ObjectPermission } from "../lib/objectAcl";
 
@@ -28,7 +30,7 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
       return;
     }
     const orderRes = await pool.query(
-      `SELECT id, restaurant_id, status, demo_mode AS "demoMode",
+      `SELECT id, restaurant_id AS "restaurantId", status, demo_mode AS "demoMode",
          demo_visitor_id AS "demoVisitorId"
        FROM iftar_needs WHERE id = $1`,
       [needId],
@@ -38,8 +40,12 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
       return;
     }
     const order = orderRes.rows[0];
-    if (order.restaurant_id !== account.restaurantId) {
-      res.status(403).json({ error: "You can only upload delivery photos for your own orders." });
+    if (!canManageRestaurantOrder(
+      { restaurantId: account.restaurantId, isDemoRestaurant: account.email === DEMO_RESTAURANT_EMAIL },
+      getVisitorId(req),
+      order,
+    )) {
+      res.status(403).json({ error: "You can only upload delivery photos for orders from your restaurant session." });
       return;
     }
     if (order.status !== "cooking") {

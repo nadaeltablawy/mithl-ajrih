@@ -29,12 +29,28 @@ import {
 } from "../lib/needs";
 import { cairoDate, DEMO_RESTAURANT_EMAIL, seedToday } from "../lib/seed";
 import { listDemoRestaurants } from "../lib/demoRestaurants";
+import { canManageRestaurantOrder, type RestaurantOrderAccess } from "../lib/restaurantAuthorization";
 import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function canManageOrder(
+  account: SessionAccount,
+  visitorId: string | null,
+  order: RestaurantOrderAccess,
+): boolean {
+  return canManageRestaurantOrder(
+    {
+      restaurantId: account.restaurantId,
+      isDemoRestaurant: account.email === DEMO_RESTAURANT_EMAIL,
+    },
+    visitorId,
+    order,
+  );
+}
 
 async function loadRestaurantDashboard(account: SessionAccount, visitorId: string | null) {
   const date = cairoDate();
@@ -257,7 +273,9 @@ router.post("/restaurant/orders/:id/accept", async (req, res): Promise<void> => 
   try {
     await client.query("BEGIN");
     const orderRes = await client.query(
-      `SELECT id, restaurant_id, status, demo_mode FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      `SELECT id, restaurant_id AS "restaurantId", status, demo_mode AS "demoMode",
+          demo_visitor_id AS "demoVisitorId"
+       FROM iftar_needs WHERE id = $1 FOR UPDATE`,
       [params.data.id],
     );
     if (!orderRes.rowCount) {
@@ -266,9 +284,9 @@ router.post("/restaurant/orders/:id/accept", async (req, res): Promise<void> => 
       return;
     }
     const order = orderRes.rows[0];
-    if (order.restaurant_id !== account.restaurantId) {
+    if (!canManageOrder(account, getVisitorId(req), order)) {
       await client.query("ROLLBACK");
-      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      res.status(403).json({ error: "You can only manage requests from your restaurant session." });
       return;
     }
     if (order.status !== "awaiting restaurant") {
@@ -311,7 +329,9 @@ router.post("/restaurant/orders/:id/decline", async (req, res): Promise<void> =>
   try {
     await client.query("BEGIN");
     const orderRes = await client.query(
-      `SELECT id, restaurant_id, status FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      `SELECT id, restaurant_id AS "restaurantId", status, demo_mode AS "demoMode",
+          demo_visitor_id AS "demoVisitorId"
+       FROM iftar_needs WHERE id = $1 FOR UPDATE`,
       [params.data.id],
     );
     if (!orderRes.rowCount) {
@@ -320,9 +340,9 @@ router.post("/restaurant/orders/:id/decline", async (req, res): Promise<void> =>
       return;
     }
     const order = orderRes.rows[0];
-    if (order.restaurant_id !== account.restaurantId) {
+    if (!canManageOrder(account, getVisitorId(req), order)) {
       await client.query("ROLLBACK");
-      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      res.status(403).json({ error: "You can only manage requests from your restaurant session." });
       return;
     }
     if (order.status !== "awaiting restaurant") {
@@ -361,7 +381,9 @@ router.post("/restaurant/orders/:id/close-funding", async (req, res): Promise<vo
   try {
     await client.query("BEGIN");
     const orderRes = await client.query(
-      `SELECT id, restaurant_id, status, meals_funded FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      `SELECT id, restaurant_id AS "restaurantId", status, meals_funded AS "mealsFunded",
+          demo_mode AS "demoMode", demo_visitor_id AS "demoVisitorId"
+       FROM iftar_needs WHERE id = $1 FOR UPDATE`,
       [params.data.id],
     );
     if (!orderRes.rowCount) {
@@ -370,12 +392,12 @@ router.post("/restaurant/orders/:id/close-funding", async (req, res): Promise<vo
       return;
     }
     const order = orderRes.rows[0];
-    if (order.restaurant_id !== account.restaurantId) {
+    if (!canManageOrder(account, getVisitorId(req), order)) {
       await client.query("ROLLBACK");
-      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      res.status(403).json({ error: "You can only manage requests from your restaurant session." });
       return;
     }
-    if (order.status !== "open" || Number(order.meals_funded) < 1) {
+    if (order.status !== "open" || Number(order.mealsFunded) < 1) {
       await client.query("ROLLBACK");
       res.status(409).json({ error: "You can close funding early only on an open order with at least 1 funded meal." });
       return;
@@ -417,7 +439,10 @@ router.post("/restaurant/orders/:id/cook", async (req, res): Promise<void> => {
   try {
     await client.query("BEGIN");
     const orderRes = await client.query(
-      `SELECT id, restaurant_id, status, meals_funded, meals_to_cook FROM iftar_needs WHERE id = $1 FOR UPDATE`,
+      `SELECT id, restaurant_id AS "restaurantId", status, meals_funded AS "mealsFunded",
+          meals_to_cook AS "mealsToCook", demo_mode AS "demoMode",
+          demo_visitor_id AS "demoVisitorId"
+       FROM iftar_needs WHERE id = $1 FOR UPDATE`,
       [params.data.id],
     );
     if (!orderRes.rowCount) {
@@ -426,9 +451,9 @@ router.post("/restaurant/orders/:id/cook", async (req, res): Promise<void> => {
       return;
     }
     const order = orderRes.rows[0];
-    if (order.restaurant_id !== account.restaurantId) {
+    if (!canManageOrder(account, getVisitorId(req), order)) {
       await client.query("ROLLBACK");
-      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      res.status(403).json({ error: "You can only manage requests from your restaurant session." });
       return;
     }
     if (order.status !== "fully funded" && order.status !== "ready to cook") {
@@ -517,7 +542,7 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
   try {
     await client.query("BEGIN");
     const orderRes = await client.query(
-      `SELECT id, restaurant_id, status, demo_mode AS "demoMode",
+      `SELECT id, restaurant_id AS "restaurantId", status, demo_mode AS "demoMode",
          demo_visitor_id AS "demoVisitorId"
        FROM iftar_needs WHERE id = $1 FOR UPDATE`,
       [params.data.id],
@@ -528,9 +553,9 @@ router.post("/restaurant/orders/:id/deliver", async (req, res): Promise<void> =>
       return;
     }
     const order = orderRes.rows[0];
-    if (order.restaurant_id !== account.restaurantId) {
+    if (!canManageOrder(account, getVisitorId(req), order)) {
       await client.query("ROLLBACK");
-      res.status(403).json({ error: "You can only manage orders assigned to your kitchen." });
+      res.status(403).json({ error: "You can only manage requests from your restaurant session." });
       return;
     }
     if (order.status !== "cooking") {

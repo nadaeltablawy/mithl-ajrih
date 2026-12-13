@@ -33,6 +33,8 @@ export default function Track() {
   const fundedPeople = n.mealsFunded * n.feeds;
   const targetPeople = n.mealsTarget * n.feeds;
   const deliveredPeople = (n.mealsToCook ?? n.mealsFunded) * n.feeds;
+  const fundedAmount = n.mealsFunded * n.pricePerMeal;
+  const requestedAmount = n.mealsTarget * n.pricePerMeal;
 
   const acceptedBody = n.status === "declined"
     ? (n.declineReason || "The kitchen couldn't take this order.")
@@ -44,11 +46,7 @@ export default function Track() {
 
   const fundedBody = n.status === "not funded"
     ? "Funding closed before anyone was funded."
-    : funded
-      ? n.mealsFunded < n.mealsTarget
-        ? `Funding closed — ${fundedPeople} of ${targetPeople} people funded.`
-        : `Fully funded — ${fundedPeople} people.`
-      : `${fundedPeople} of ${targetPeople} people funded so far.`;
+    : `${fundedPeople} of ${targetPeople} people funded${funded ? "" : " so far"} · ${egp(fundedAmount)} funded of ${egp(requestedAmount)} requested`;
 
   const cookingBody = cookingDone
     ? n.status === "cooking" ? "Your meals are being prepared." : "The kitchen prepared your meals."

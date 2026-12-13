@@ -405,18 +405,14 @@ export async function fetchRestaurantOrdersForDate(
     `${NEED_SELECT}
      WHERE n.restaurant_id = $1
        AND (n.date = $2 OR (n.demo_mode = true AND n.date BETWEEN $2::date AND $2::date + 14))
-       AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $3)
+       AND (
+         ($4 = true AND n.demo_mode = true AND n.demo_visitor_id = $3)
+         OR ($4 = false AND (n.demo_visitor_id IS NULL OR n.demo_visitor_id = $3))
+       )
      ORDER BY (n.demo_visitor_id IS NOT NULL AND n.demo_visitor_id = $3) DESC, n.id DESC`,
-    [restaurantId, date, visitorId ?? null],
+    [restaurantId, date, visitorId ?? null, isDemoRestaurant],
   );
-  const formatted = result.rows.map((r) => formatNeedRow(r, visitorId));
-  if (isDemoRestaurant && visitorId) {
-    const hasVisitorAwaiting = formatted.some((o) => o.isVisitorDemo && o.status === "awaiting restaurant");
-    if (hasVisitorAwaiting) {
-      return formatted.filter((o) => !(o.status === "awaiting restaurant" && o.demoMode && !o.isVisitorDemo));
-    }
-  }
-  return formatted;
+  return result.rows.map((r) => formatNeedRow(r, visitorId));
 }
 
 export async function fetchKitchenWithMeals(restaurantId: number, date: string, visitorId?: string | null) {
